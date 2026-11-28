@@ -776,7 +776,7 @@ test.describe('chat rendering', () => {
       await tiles.nth(0).getByRole('button', { name: 'shot.png' }).click()
       const preview = page.getByRole('dialog', { name: 'shot.png' })
       await expect(preview.locator('img')).toHaveAttribute('src', /^cc-media:/)
-      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
       const video = page.getByRole('dialog', { name: 'demo.webm' }).locator('video')
       await expect(video).toHaveCount(1)
       await expect.poll(() => video.evaluate((v) => (v as unknown as { readyState: number }).readyState)).toBeGreaterThan(0)
