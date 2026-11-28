@@ -41,6 +41,7 @@ import { useSubagentTasksStore } from '../../state/subagentTasksStore'
 import type { AgentHost, BackgroundHost } from './toolContext'
 import { WorkingLine } from './WorkingLine'
 import { AgentsStillWorking } from './AgentsStillWorking'
+import { QuickReplies } from './QuickReplies'
 import { applyForegroundEvent, backgroundOutcome, type BackgroundOutcome, type ForegroundCalls } from './runInBackground'
 import { findSessionByPane, shellTabsOfSession, storedPermissionMode, useProjectViewsStore } from '../../state/projectViewsStore'
 import { isFirstPrompt, noteClaudeSessionId, requestClaudeTitle } from '../../state/sessionTitleSync'
@@ -764,6 +765,7 @@ export const ChatView = memo(function ChatView({
   const initialDraft = useMemo(() => savedDraft(paneId), [paneId])
   const onDraftChange = useStableCallback((text: string) => saveDraft(paneId, text))
   const onSend = useStableCallback(handleSend)
+  const sendQuickReply = useCallback((text: string) => void onSend(text), [onSend])
   useEffect(() => {
     if (outsideSends === 0) return
     for (const send of takeChatSends(paneId)) deliver(send, (text, origin) => onSend(text, [], origin))
@@ -866,6 +868,7 @@ export const ChatView = memo(function ChatView({
         </div>
       </HostedMediaTabs>
       <AgentsStillWorking paneId={paneId} turnActive={turnActive} transcript={transcript} />
+      <QuickReplies onSend={sendQuickReply} />
       <InputBox
         busy={turnActive}
         initialDraft={initialDraft}

@@ -1,0 +1,34 @@
+import { useState } from 'react'
+
+interface Props {
+  label: string
+  value: string
+  placeholder?: string
+  rows?: number
+  /** Called with the text on leaving the box, only when it changed. */
+  onCommit: (value: string) => void
+}
+
+/** A few lines of plain text that take effect on leaving the box. */
+export function TextArea({ label, value, placeholder, rows = 5, onCommit }: Props) {
+  const [draft, setDraft] = useState(value)
+  const [shown, setShown] = useState(value)
+  if (value !== shown) {
+    setShown(value)
+    setDraft(value)
+  }
+  return (
+    <textarea
+      aria-label={label}
+      placeholder={placeholder}
+      rows={rows}
+      spellCheck={false}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft !== value) onCommit(draft)
+      }}
+      className="w-full min-w-0 resize-y rounded border border-strong bg-input px-2 py-1 text-xs text-fg focus:border-focus focus:outline-none"
+    />
+  )
+}

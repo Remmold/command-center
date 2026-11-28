@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { VideoTranscription } from '../../shared/video'
+import { DEFAULT_QUICK_REPLIES } from './quickReplies'
 
 interface GeneralSettingsState {
   /** The extension's `claudeCode.allowDangerouslySkipPermissions`; applies to sessions started from then on. */
@@ -15,6 +16,9 @@ interface GeneralSettingsState {
   /** Whether a video's speech is transcribed; asked on the first video with sound. */
   videoTranscription: VideoTranscription
   setVideoTranscription: (value: VideoTranscription) => void
+  /** The prompts shown as one-click buttons above every chat's input; empty hides the row. */
+  quickReplies: readonly string[]
+  setQuickReplies: (replies: readonly string[]) => void
 }
 
 export const useGeneralSettingsStore = create<GeneralSettingsState>()(
@@ -27,7 +31,9 @@ export const useGeneralSettingsStore = create<GeneralSettingsState>()(
       promptSuggestions: true,
       setPromptSuggestions: (on) => set({ promptSuggestions: on }),
       videoTranscription: 'ask',
-      setVideoTranscription: (value) => set({ videoTranscription: value })
+      setVideoTranscription: (value) => set({ videoTranscription: value }),
+      quickReplies: DEFAULT_QUICK_REPLIES,
+      setQuickReplies: (replies) => set({ quickReplies: replies })
     }),
     { name: 'command-center.general-settings', storage: createJSONStorage(() => localStorage) }
   )
