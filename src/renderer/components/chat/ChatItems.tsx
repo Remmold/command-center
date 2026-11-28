@@ -12,6 +12,9 @@ import { dayBreaks, dayLabel } from './messageTime'
 import { pairCompactions } from './compaction'
 import { rowKind, timelineJoins, type RowKind } from './timelineRows'
 import { FileOpenerProvider } from './fileOpener'
+import { MessageSquarePlus } from 'lucide-react'
+import { CodeBlockActionContext, type CodeBlockAction } from '../ui/codeBlockAction'
+import { pickProjectWithDraft } from '../../state/launcherStore'
 import { LabeledDivider } from '../ui/LabeledDivider'
 
 interface Props {
@@ -60,6 +63,9 @@ function stampTime(item: ChatItem, streamingId: string | undefined): number | un
 }
 
 /** Chat items with each tool result folded into the row of the call it answers, subagent items under their Agent call, and a date line where the day changes. */
+/** A code block in a transcript, often a prompt written for another session, can start one with its text waiting in the box. */
+const START_WITH_THIS: CodeBlockAction = { label: 'Start a session with this', icon: MessageSquarePlus, run: pickProjectWithDraft }
+
 export function ChatItems({ items, cwd, streaming = null, thinkingTokens, agents, busy = false, background }: Props) {
   // The passes below see only the streaming message's shape, so a delta reruns none of them; its row alone gets the real text.
   const shape = useStreamShape(streaming)
@@ -88,6 +94,7 @@ export function ChatItems({ items, cwd, streaming = null, thinkingTokens, agents
   const seen = new Set<string>()
   return (
     <FileOpenerProvider cwd={cwd}>
+      <CodeBlockActionContext.Provider value={START_WITH_THIS}>
       <ToolContext.Provider value={context}>
         <div data-chat-items="">
           {groups.main.map((item, i) => {
@@ -115,6 +122,7 @@ export function ChatItems({ items, cwd, streaming = null, thinkingTokens, agents
           })}
         </div>
       </ToolContext.Provider>
+      </CodeBlockActionContext.Provider>
     </FileOpenerProvider>
   )
 }

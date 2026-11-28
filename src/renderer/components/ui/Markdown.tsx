@@ -1,8 +1,9 @@
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
-import { memo, useRef, type ReactNode } from 'react'
-import { CopyButton } from './CopyButton'
+import { memo, useContext, useRef, type ReactNode } from 'react'
+import { CopyButton, revealButtonClass } from './CopyButton'
+import { CodeBlockActionContext } from './codeBlockAction'
 import { linkedFile } from '../../../shared/fileLinks'
 import { useFileOpener } from './fileOpenerContext'
 
@@ -14,12 +15,18 @@ export function codeCopyText(text: string, codeClass: string | undefined): strin
 function CodeBlock({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLPreElement | null>(null)
   const getText = (): string => codeCopyText(ref.current?.textContent ?? '', ref.current?.querySelector('code')?.className)
+  const action = useContext(CodeBlockActionContext)
   return (
     <div className="group/code relative my-2">
       <pre ref={ref} className="overflow-x-auto rounded border border-subtle bg-editor px-3 py-2 font-mono text-[12px] leading-[18px]">
         {children}
       </pre>
-      <div className="absolute right-1 top-1">
+      <div className="absolute right-1 top-1 flex gap-1">
+        {action && (
+          <button type="button" title={action.label} aria-label={action.label} onClick={() => action.run(getText())} className={revealButtonClass('code', true)}>
+            <action.icon size={14} />
+          </button>
+        )}
         <CopyButton getText={getText} reveal="code" framed />
       </div>
     </div>

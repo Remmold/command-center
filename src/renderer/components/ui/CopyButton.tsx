@@ -11,6 +11,15 @@ const REVEAL: Record<CopyReveal, string> = {
 
 const COPIED_MS = 2000
 
+/** The look shared by the icon buttons that appear on a hovered code block or message. */
+export function revealButtonClass(reveal: CopyReveal, framed: boolean): string {
+  return (
+    'flex items-center justify-center rounded text-muted transition-opacity hover:text-fg focus-visible:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus ' +
+    (framed ? 'border border-strong bg-sidebar p-1 hover:bg-list-hover ' : 'p-0.5 hover:bg-list-hover ') +
+    REVEAL[reveal]
+  )
+}
+
 interface Props {
   getText: () => string
   /** The tooltip; the screen reader hears "<label> to clipboard", as in the extension. */
@@ -42,11 +51,7 @@ export function CopyButton({ getText, label = 'Copy code', reveal, framed = fals
       title={label}
       aria-label={`${label} to clipboard`}
       data-copied={copied || undefined}
-      className={
-        'flex items-center justify-center rounded text-muted transition-opacity hover:text-fg focus-visible:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus ' +
-        (framed ? 'border border-strong bg-sidebar p-1 hover:bg-list-hover ' : 'p-0.5 hover:bg-list-hover ') +
-        REVEAL[reveal]
-      }
+      className={revealButtonClass(reveal, framed)}
     >
       <Icon size={14} />
     </button>
