@@ -1,3 +1,3 @@
 - Done: built and committed (4a63795); review fix splits the path set from the file counts so a permission request no longer walks every memory file; quick, build, featureCockpit + accounts UI specs green; real data matched 11 folders.
-- Next: Andreas looks at Settings > Accounts > Main chat (memory list with counts); then 01 can be resolved.
+- Next: none; resolved after 03's UI scenario showed the memory list (f0cb9cd).
 - Open reds: none (no run went red).
