@@ -1,0 +1,7 @@
+{"data":{"project":{"boards":{"nodes":[{"lists":{"nodes":[
+{"title":"Open","position":null,"listType":"backlog","label":null},
+{"title":"To Do","position":0,"listType":"label","label":{"title":"To Do"}},
+{"title":"In Progress","position":1,"listType":"label","label":{"title":"In Progress"}},
+{"title":"Review","position":2,"listType":"label","label":{"title":"Review"}},
+{"title":"Closed","position":null,"listType":"closed","label":null}
+]}}]}}}}

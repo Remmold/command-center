@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (both edit the digest and the main chat's role text; build after it to avoid conflicts).
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 Copied from the spec, word for word:
 

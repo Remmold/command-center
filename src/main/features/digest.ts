@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { FeatureServerView } from '../../shared/featureServers'
 import { serversNote } from '../../shared/featureServers'
 import type { FeatureStageView } from '../../shared/featureStage'
+import type { KanbanProjectStatus } from '../../shared/kanban'
 import type { MemoryFolder } from '../../shared/mainChat'
 import { lastResultNote } from '../../shared/testSteps'
 import type { ProfileUsage, SessionStatus } from '../../shared/types'
@@ -124,7 +125,7 @@ export interface DigestModel3d {
   models: readonly DigestModel3dModel[]
 }
 
-/** What the digest says besides the features: the workspaces, the work in them no feature tracks, the 3D jobs and models, the exposed memory and where test flows are kept. */
+/** What the digest says besides the features: the workspaces, the work in them no feature tracks, the 3D jobs and models, the exposed memory, the kanban snapshot and where test flows are kept. */
 export interface DigestPlaces {
   workspaces?: readonly DigestWorkspace[]
   /** The Open work section as written, or the line saying its scan failed. */
@@ -132,7 +133,28 @@ export interface DigestPlaces {
   model3d?: DigestModel3d
   /** The exposed memory folders that exist. */
   memory?: readonly MemoryFolder[]
+  /** The kanban projects listed in Settings, each with its snapshot's state. */
+  kanban?: readonly KanbanProjectStatus[]
   testFlowsFolder?: string
+}
+
+function kanbanLine(p: KanbanProjectStatus): string {
+  const fetched = p.fetchedAt === null ? 'not fetched yet' : `${p.cards ?? 0} ${p.cards === 1 ? 'card' : 'cards'}, fetched ${p.fetchedAt}`
+  const failed = p.lastError === null ? '' : `; last refresh failed at ${p.lastRefreshAt ?? 'an unknown time'}: ${p.lastError}`
+  return `- ${p.workspaceLabel ?? 'workspace removed'}: ${p.file} (${fetched}${failed})`
+}
+
+function kanbanSection(kanban: readonly KanbanProjectStatus[]): string[] {
+  const lines = [
+    '# GitLab kanban',
+    '',
+    "The kanban snapshot: the app's read-only copy of each kanban project's cards, one file per project, refreshed through glab every 15 minutes. Each line is the project's workspace label, its snapshot file, its card count and when it was fetched. You may read the files.",
+    ''
+  ]
+  if (kanban.length === 0) lines.push('No kanban project is listed; one is added in Settings, Main chat.')
+  for (const p of kanban) lines.push(kanbanLine(p))
+  lines.push('')
+  return lines
 }
 
 function memorySection(memory: readonly MemoryFolder[]): string[] {
@@ -196,6 +218,7 @@ export function digestBody(features: readonly DigestFeature[], places: DigestPla
   if (places.openWork) lines.push(places.openWork.trimEnd(), '')
   if (places.model3d) lines.push(...model3dSection(places.model3d))
   if (places.memory) lines.push(...memorySection(places.memory))
+  if (places.kanban) lines.push(...kanbanSection(places.kanban))
   if (places.testFlowsFolder) lines.push('# Test flows', '', `Manual test-flow documents, one per feature, are kept in ${places.testFlowsFolder}. You may read them.`, '')
   return lines.join('\n')
 }

@@ -63,6 +63,10 @@ import { coalesce, createLastReplies } from './features/featureActivity'
 import { listTranscripts, scanGit, scanOpenWork, type OpenWorkWorkspace } from './features/openWork'
 import { createOpenWorkSection } from './features/openWorkSection'
 import { readTestFlowsFolder } from './testFlow/settings'
+import { createKanbanSettings } from './kanban/settings'
+import { createKanbanService } from './kanban/service'
+import { createGlabRunner } from './kanban/glab'
+import type { KanbanAddResult, KanbanState } from '../shared/kanban'
 import { createFeature, discardFeature, preflightFeature, writeNewFile, type CreateDeps } from './features/create'
 import type { FeatureRecord, NewFeatureRequest, PreflightRequest, PreflightResult } from '../shared/features'
 import type { PreviewConfig } from '../shared/previewConfig'
@@ -80,7 +84,7 @@ import { agentSweep } from './claude/agentSweepService'
 import { UsageService } from './usage/service'
 import { probeUsage } from './usage/probe'
 import type { RateLimitInfo } from './usage/usageReply'
-import { featureDigestFile, legacyFeatureDigestFile, mainChatDir, model3dJobsFolder, previewDraftsFolder, userDataPath } from './util/paths'
+import { featureDigestFile, kanbanFolder, legacyFeatureDigestFile, mainChatDir, model3dJobsFolder, previewDraftsFolder, userDataPath } from './util/paths'
 import { model3dSessionEnv } from './model3d/run'
 import type { Model3dService } from './model3d/service'
 import { realPathFrom } from './features/realPath'
@@ -667,6 +671,36 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   const configDirOf = async (profileId: string): Promise<string> => (await profiles.get(profileId)).configDir
   const memoryFolders = async (): Promise<MemoryFolder[]> => exposedMemory(await memoryFacts(), { configDir: configDirOf, countFiles: countMemoryFiles })
   ipcMain.handle(IPC.MAIN_CHAT_MEMORY, memoryFolders)
+  const kanbanSettings = createKanbanSettings(userDataPath('kanban-settings.json'))
+  const kanbanChanged = (state: KanbanState): void => {
+    featureDigest?.changed()
+    sendAll(IPC.KANBAN_CHANGED, state)
+  }
+  // With no kanban project listed, no glab call is made at all.
+  const kanban = createKanbanService({
+    folder: kanbanFolder(),
+    projects: kanbanSettings.list,
+    workspaceLabel: async (id) => (await labelled()).find((w) => w.id === id)?.label ?? null,
+    run: createGlabRunner(),
+    now: Date.now,
+    onChanged: kanbanChanged
+  })
+  ipcMain.handle(IPC.KANBAN_STATE, () => kanban.state())
+  ipcMain.handle(IPC.KANBAN_ADD, async (_e, url: unknown, workspaceId: unknown): Promise<KanbanAddResult> => {
+    if (typeof url !== 'string' || typeof workspaceId !== 'string') return { ok: false, error: 'The project could not be read.' }
+    if (!(await labelled()).some((w) => w.id === workspaceId)) return { ok: false, error: 'Choose a workspace for the project.' }
+    const added = await kanbanSettings.add(url, workspaceId)
+    if (!added.ok) return added
+    const state = await kanban.state()
+    kanbanChanged(state)
+    return { ok: true, state }
+  })
+  ipcMain.handle(IPC.KANBAN_REMOVE, async (_e, url: unknown): Promise<KanbanState> => {
+    if (typeof url === 'string' && (await kanbanSettings.remove(url))) await kanban.forget(url)
+    return kanban.state()
+  })
+  ipcMain.handle(IPC.KANBAN_REFRESH, () => kanban.refresh())
+  unsubscribers.push(() => kanban.stop())
   const model3dDigestFacts = async (): Promise<DigestModel3d> => {
     const [features, known] = await Promise.all([featureStore.list(), workspaces.list()])
     return digestModel3d({
@@ -679,8 +713,15 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   featureDigest = createDigestWriter({
     file: featureDigestFile(),
     places: async () => {
-      const [known, openWorkText, testFlowsFolder, model3dFacts, memory] = await Promise.all([labelled(), openWork(), readTestFlowsFolder(), model3dDigestFacts(), memoryFolders()])
-      return { workspaces: known.map((w) => ({ label: w.label, path: w.path })), openWork: openWorkText, model3d: model3dFacts, memory, testFlowsFolder }
+      const [known, openWorkText, testFlowsFolder, model3dFacts, memory, kanbanState] = await Promise.all([
+        labelled(),
+        openWork(),
+        readTestFlowsFolder(),
+        model3dDigestFacts(),
+        memoryFolders(),
+        kanban.state()
+      ])
+      return { workspaces: known.map((w) => ({ label: w.label, path: w.path })), openWork: openWorkText, model3d: model3dFacts, memory, kanban: kanbanState.projects, testFlowsFolder }
     },
     features: async (): Promise<DigestFeature[]> => {
       const [features, allWorkspaces, allProfiles, stages] = await Promise.all([featureStore.list(), workspaces.list(), profiles.list(), featureStages?.snapshot() ?? {}])
@@ -711,6 +752,7 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
     () => featureDigest?.stop()
   )
   featureDigest.changed()
+  kanban.start()
   ipcMain.handle(IPC.USAGE_LIST, () => usage.list())
   ipcMain.on(IPC.USAGE_REFRESH, (_e, profileId?: unknown) => usage.refresh(typeof profileId === 'string' ? profileId : undefined))
   unsubscribers.push(

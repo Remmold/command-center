@@ -5,6 +5,7 @@ import { observedRefreshMs } from '../shared/observedRefresh'
 import type { SubagentTailEvent } from '../shared/subagentTail'
 import type { SettingsFileChange } from '../shared/claudeSettings'
 import type { Model3dView } from '../shared/model3d'
+import type { KanbanState } from '../shared/kanban'
 import type {
   AccountProfile,
   AppExitEvent,
@@ -60,6 +61,17 @@ const api: RendererApi = {
     setClaudeSession: (claudeSessionId) => ipcRenderer.invoke(IPC.MAIN_CHAT_SET_CLAUDE_SESSION, claudeSessionId),
     reset: (justStarted) => ipcRenderer.invoke(IPC.MAIN_CHAT_RESET, justStarted),
     memory: () => ipcRenderer.invoke(IPC.MAIN_CHAT_MEMORY)
+  },
+  kanban: {
+    state: () => ipcRenderer.invoke(IPC.KANBAN_STATE),
+    add: (url, workspaceId) => ipcRenderer.invoke(IPC.KANBAN_ADD, url, workspaceId),
+    remove: (url) => ipcRenderer.invoke(IPC.KANBAN_REMOVE, url),
+    refresh: () => ipcRenderer.invoke(IPC.KANBAN_REFRESH),
+    onChanged: (cb) => {
+      const handler = (_e: IpcRendererEvent, state: KanbanState) => cb(state)
+      ipcRenderer.on(IPC.KANBAN_CHANGED, handler)
+      return () => ipcRenderer.off(IPC.KANBAN_CHANGED, handler)
+    }
   },
   features: {
     list: () => ipcRenderer.invoke(IPC.FEATURES_LIST),

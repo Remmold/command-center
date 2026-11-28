@@ -111,6 +111,21 @@ describe('the main chat first prompt and instructions', () => {
     expect(lines[0]).toMatch(/read MEMORY\.md first, then the files it links/)
   })
 
+  it("names the kanban snapshot the digest's GitLab kanban section lists, its fetch time and when to warn it is stale", () => {
+    const lines = MAIN_CHAT_INSTRUCTIONS.split('\n').filter((l) => /kanban snapshot/.test(l))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/# GitLab kanban section/)
+    expect(lines[0]).toMatch(/name its fetch time/)
+    expect(lines[0]).toMatch(/more than 24 hours ago or its last refresh failed, say so before you plan from it/)
+  })
+
+  it('never offers to change GitLab cards, and offers drafted text the user posts instead', () => {
+    const lines = MAIN_CHAT_INSTRUCTIONS.split('\n').filter((l) => /GitLab cards/.test(l))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/Never offer to create, move, edit or comment on GitLab cards/)
+    expect(lines[0]).toMatch(/drafted text the user can post themselves/)
+  })
+
   it('says it has no write or run tool only for a request to edit a file or run a command, with a proposal offered', () => {
     const lines = MAIN_CHAT_INSTRUCTIONS.split('\n').filter((l) => /no tool/.test(l))
     expect(lines).toHaveLength(1)

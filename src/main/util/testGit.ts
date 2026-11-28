@@ -9,9 +9,13 @@ export function envWithoutGit(env: NodeJS.ProcessEnv = process.env): NodeJS.Proc
   return Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('GIT_')))
 }
 
-/** Strips the GIT_* variables from this test file's process, for code under test that spawns git itself. */
+/**
+ * Strips the GIT_* variables from this test file's process, for code under test that spawns git itself. Such a file runs real
+ * git dozens of times per test, so its tests get 30 s: on a busy machine the full run pushed them past the 5 s default.
+ */
 export function isolateGitEnv(): void {
   for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) vi.stubEnv(key, undefined as never)
+  vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 }
 
 /** Runs git in `cwd` with no GIT_* variables and a fixed identity; returns stdout. */

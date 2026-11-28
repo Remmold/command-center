@@ -18,6 +18,7 @@ import type { FeatureRecord, NewFeatureRequest, NewFeatureResult, PreflightReque
 import type { AdoptPreflight, AdoptRequest, AdoptWorkResult } from './adoptWork'
 import type { HousekeepingCheck, HousekeepingRequest, HousekeepingRun } from './housekeeping'
 import type { JustStarted, MainChatInfo, MemoryFolder } from './mainChat'
+import type { KanbanAddResult, KanbanState } from './kanban'
 import type { PreviewConfig } from './previewConfig'
 import type { PreviewDraftRead } from './previewSetup'
 import type { HistoryChange } from './chatHistory'
@@ -520,6 +521,19 @@ export interface RendererApi {
     reset: (justStarted?: JustStarted) => Promise<MainChatInfo>
     /** The exposed memory folders that exist now, each with its file count. */
     memory: () => Promise<MemoryFolder[]>
+  }
+  /** The kanban projects listed for the kanban snapshot, and its refresh (ADR 0012). */
+  kanban: {
+    /** Every listed project with its snapshot's state, and whether a refresh is running. */
+    state: () => Promise<KanbanState>
+    /** Lists a project by its web URL, tied to a workspace; the refusal says why. */
+    add: (url: string, workspaceId: string) => Promise<KanbanAddResult>
+    /** Unlists the project and deletes its snapshot file. */
+    remove: (url: string) => Promise<KanbanState>
+    /** Refreshes every project; during a running refresh, waits for it and starts none. */
+    refresh: () => Promise<KanbanState>
+    /** After a refresh starts or ends and after the list changes. */
+    onChanged: (cb: (state: KanbanState) => void) => () => void
   }
   previewConfig: {
     /** The workspace's saved preview config; null when it has none (no browser, only the test flow). */

@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { FeatureServerView } from '../../shared/featureServers'
 import type { FeatureStageView } from '../../shared/featureStage'
+import type { KanbanProjectStatus } from '../../shared/kanban'
 import { REPLY_LINE_MAX, digestBody, digestFileName, digestHeader, rateLimitOf, renderFeatureDigest, replyLine, type DigestFeature, type DigestModel3d } from './digest'
 
 const NOW = Date.UTC(2026, 10, 26, 12, 0, 0)
@@ -276,5 +277,52 @@ describe('the Memory section', () => {
     const text = digestBody([feature()], { memory, testFlowsFolder: 'C:\tf' })
     expect(text.indexOf('# Workspaces')).toBeLessThan(text.indexOf('# Memory'))
     expect(text.indexOf('# Memory')).toBeLessThan(text.indexOf('# Test flows'))
+  })
+})
+
+describe('the GitLab kanban section', () => {
+  const project = (over: Partial<KanbanProjectStatus> = {}): KanbanProjectStatus => ({
+    url: 'https://git.toxicrainstudios.com/junior/kanban-board',
+    workspaceId: 'w1',
+    workspaceLabel: 'darkfall64',
+    file: 'C:\data\feature-digest\gitlab\git-toxicrainstudios-com-junior-kanban-board.md',
+    fetchedAt: '2026-11-28T12:00:00.000Z',
+    cards: 42,
+    lastRefreshAt: '2026-11-28T12:00:00.000Z',
+    lastError: null,
+    ...over
+  })
+  const section = (text: string): string => text.slice(text.indexOf('# GitLab kanban'), text.indexOf('# Test flows'))
+
+  it('lists each kanban project with its workspace label, snapshot file, card count and fetch time', () => {
+    const text = digestBody([feature()], { kanban: [project()], testFlowsFolder: 'C:\tf' })
+    expect(section(text)).toContain(
+      '- darkfall64: C:\data\feature-digest\gitlab\git-toxicrainstudios-com-junior-kanban-board.md (42 cards, fetched 2026-11-28T12:00:00.000Z)\n'
+    )
+    expect(section(text)).not.toMatch(/failed/)
+  })
+
+  it('names the last error of a failed refresh, and a project never fetched or whose workspace was removed', () => {
+    const text = digestBody([feature()], {
+      kanban: [
+        project({ lastError: 'glab did not answer within 60 seconds', lastRefreshAt: '2026-11-28T12:15:00.000Z' }),
+        project({ workspaceLabel: null, fetchedAt: null, cards: null, file: 'C:\g\b.md', lastError: 'glab was not found on PATH' })
+      ],
+      testFlowsFolder: 'C:\tf'
+    })
+    expect(section(text)).toContain('(42 cards, fetched 2026-11-28T12:00:00.000Z; last refresh failed at 2026-11-28T12:15:00.000Z: glab did not answer within 60 seconds)\n')
+    expect(section(text)).toContain('- workspace removed: C:\g\b.md (not fetched yet; last refresh failed')
+  })
+
+  it('says when no project is listed and names Settings, Main chat as where to add one', () => {
+    const text = digestBody([feature()], { kanban: [], testFlowsFolder: 'C:\tf' })
+    expect(section(text)).toContain('No kanban project is listed; one is added in Settings, Main chat.')
+    expect(digestBody([feature()])).not.toContain('# GitLab kanban')
+  })
+
+  it('comes after the memory and before the test flows, which stay last', () => {
+    const text = digestBody([feature()], { memory: [], kanban: [project()], testFlowsFolder: 'C:\tf' })
+    expect(text.indexOf('# Memory')).toBeLessThan(text.indexOf('# GitLab kanban'))
+    expect(text.indexOf('# GitLab kanban')).toBeLessThan(text.indexOf('# Test flows'))
   })
 })

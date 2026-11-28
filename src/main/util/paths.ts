@@ -11,6 +11,11 @@ export function featureDigestFile(): string {
   return userDataPath('feature-digest', digestFileName)
 }
 
+/** The kanban snapshot's files, one per kanban project, beside the digest so the main chat's read of the digest folder takes them in (ADR 0012). */
+export function kanbanFolder(): string {
+  return userDataPath('feature-digest', 'gitlab')
+}
+
 /** Where the digest was kept before it had a folder of its own. */
 export function legacyFeatureDigestFile(): string {
   return userDataPath(digestFileName)

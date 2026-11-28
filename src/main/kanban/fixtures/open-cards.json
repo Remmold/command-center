@@ -1,0 +1,11 @@
+{"data":{"project":{"workItems":{"nodes":[
+{"title":"Boss: Void Herald","reference":"#49","webUrl":"https://git.toxicrainstudios.com/junior/kanban-board/-/work_items/49","state":"OPEN","updatedAt":"2026-11-27T18:42:05Z","closedAt":null,"widgets":[
+{"labels":{"nodes":[{"title":"In Progress"},{"title":"Boss"}]}},
+{"assignees":{"nodes":[{"username":"AndreasJ"}]}},
+{"milestone":null},
+{"parent":{"iid":"8","title":"Void Miniexpansion","reference":"#8"}},
+{"relatedMergeRequests":{"nodes":[]}},
+{"description":"Boss encounter at the end of the Void Miniexpansion.\n\n## Checklist\n\n- [x] Boss model and rig\n- [x] Arena layout\n- [x] Phase 1 attacks\n- [x] Phase 2 attacks\n- [x] Loot table\n- [ ] Phase transition effects\n- [ ] Music cue\n- [ ] Balance pass\n- [ ] Playtest sign-off"},
+{}
+]}
+],"pageInfo":{"hasNextPage":false,"endCursor":"eyJpZCI6IjQ5In0"}}}}}
