@@ -1,0 +1,1 @@
+- 02 resolved: the housekeeping test was removed with the retired features in ef64962, so the timeout cannot recur

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** resolved — the test and its code went with the retired features (ef64962)
 
 Seen on 2026-11-28: `src/main/features/housekeeping.test.ts > removing merged worktrees > removes only clean, merged worktrees no feature owns, skips the rest with reasons, and never forces` ran 5346–5630 ms under load, where it takes about 1 s alone. It came in with `981402a`. It blocked pre-commit runs twice during the model3d flow.
 
