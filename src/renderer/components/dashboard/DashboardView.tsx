@@ -19,6 +19,7 @@ import { UsageMeters } from '../AccountUsage'
 import { useViewStore } from '../../state/viewStore'
 import { openRow } from '../../state/workSessions'
 import { AccountTag } from '../AccountTag'
+import { BackgroundAgentsBadge } from '../BackgroundAgentsBadge'
 import { RepoIcon } from '../RepoIcon'
 import { Badge } from '../ui/Badge'
 import { Card, CardGrid, CardMeta, CardMetaText, CardNote, CardTitle } from '../ui/Card'
@@ -117,6 +118,7 @@ function NeedsYouRow({ row, now, account, steps, selected }: { row: HostedRow; n
       <WorktreeTag row={row} />
       <ListRowText primary={row.title} secondary={steps ? `${row.repoName} · ${stepsLine(steps)}` : row.repoName} />
       <AccountTag label={account} />
+      <BackgroundAgentsBadge paneId={row.paneId} status={row.status} />
       <StatusTag status={row.status} />
       <ListRowMeta>{waited ? `waiting ${waited}` : 'just now'}</ListRowMeta>
     </ListRow>
