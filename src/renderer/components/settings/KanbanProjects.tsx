@@ -49,7 +49,7 @@ export function KanbanProjects() {
   const [chosen, setChosen] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pressed, setPressed] = useState(false)
-  // Remounts the URL field to clear it after an add.
+  // Remounts the URL field to clear it after an add; a refused URL stays to be corrected.
   const [field, setField] = useState(0)
   const workspaceId = options.some((o) => o.value === chosen) ? chosen : (options[0]?.value ?? '')
 
@@ -90,7 +90,7 @@ export function KanbanProjects() {
           <ProjectItem key={p.url} project={p} onRemove={() => void window.api.kanban.remove(p.url).then(setState)} />
         ))}
         <ListItem>
-          <TextField key={field} label="kanban project URL" placeholder="GitLab project URL, e.g. https://gitlab.example.com/group/kanban-board" onChange={setUrl} onSubmit={(v) => void add(v)} />
+          <TextField key={field} keepOnSubmit label="kanban project URL" placeholder="GitLab project URL, e.g. https://gitlab.example.com/group/kanban-board" onChange={setUrl} onSubmit={(v) => void add(v)} />
           <Select label="kanban project workspace" options={options} value={workspaceId} onChange={setChosen} disabled={options.length === 0} />
           <Button variant="secondary" onClick={() => void add(url)} disabled={!url.trim() || !workspaceId} tooltip="List this GitLab project for the kanban snapshot">
             <Plus size={12} />

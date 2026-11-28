@@ -1,3 +1,3 @@
-- Done: committed f0cb9cd (error reasons, fake glab, harness guard, Settings kanban list, UI scenario); quick green, scenario green, whole UI suite 20 passed in 3.0 m (CPU 76% before, 56% after; scenario 7.1 s).
-- Next: code review since 66f288e; fixes in a follow-up commit.
+- Done: committed f0cb9cd; whole UI suite 20 passed in 3.0 m (CPU 76% before, 56% after; scenario 7.1 s); review since 66f288e done, fix in follow-up (a refused URL stays in the field on Enter); quick and scenario green after it.
+- Next: none for this ticket.
 - Open reds: none (no run went red).
