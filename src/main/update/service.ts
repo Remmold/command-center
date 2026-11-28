@@ -5,7 +5,7 @@ import { claudeManager } from '../claude/manager'
 import { approvalBroker } from '../claude/approvals'
 import { agentSweep } from '../claude/agentSweepService'
 import { userDataPath } from '../util/paths'
-import { createUpdateController, type UpdateController, type UpdateControllerOptions, type UpdaterPort } from './controller'
+import { createUpdateController, RESTART_WHEN_IDLE_GRACE_MS, type UpdateController, type UpdateControllerOptions, type UpdaterPort } from './controller'
 import { AUTO_RESTART_IDLE_MS } from './restartPlan'
 import { FakeUpdater, githubUpdater } from './updaters'
 import { flushWindowPlace } from '../windowPlace/service'
@@ -50,6 +50,7 @@ export function startUpdates(options: Required<Pick<UpdateControllerOptions, 'co
     confirmRestart: options.confirmRestart,
     updater,
     idleMs,
+    whenIdleMs: Math.min(idleMs, RESTART_WHEN_IDLE_GRACE_MS),
     checkEveryMs: CHECK_EVERY_MS,
     version: app.getVersion(),
     afterUpdate: consumeMarker(),
@@ -86,6 +87,7 @@ export function startUpdates(options: Required<Pick<UpdateControllerOptions, 'co
     writeFileSync(userDataPath(SETTINGS), JSON.stringify({ autoRestart: on === true }))
     controller.setAutoRestart(on === true)
   })
+  ipcMain.handle(IPC.UPDATE_RESTART_WHEN_IDLE, (_e, on: boolean) => controller.restartWhenIdle(on === true))
 
   controller.start()
   return controller

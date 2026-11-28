@@ -3,6 +3,9 @@ import { busyPanes, reduceBusy, type BusyEvent, type BusyState } from './busyGat
 import { autoRestartAt, clickRestart, INITIAL_RESTART, reduceRestart, type RestartState } from './restartPlan'
 
 /** What the controller needs from electron-updater; tests and the fake CLI pass a fake. */
+/** How long nothing must be busy before a restart asked for "when they're done" goes ahead: room for a reply to the last turn. */
+export const RESTART_WHEN_IDLE_GRACE_MS = 15_000
+
 export interface UpdaterPort {
   /** Resolves once the check is done; a found update downloads on its own and is reported by `onDownloaded`. */
   check(): Promise<void>
@@ -22,6 +25,8 @@ export interface UpdateControllerOptions {
   clock: Clock
   version: string
   idleMs: number
+  /** The grace before a restart asked for "when they're done"; RESTART_WHEN_IDLE_GRACE_MS unless a test shortens it. */
+  whenIdleMs?: number
   checkEveryMs: number
   /** This launch follows a restart to update. */
   afterUpdate?: boolean
@@ -40,6 +45,8 @@ export interface UpdateController {
   /** A click on Restart to update; `force` is the answer to the busy question. */
   restart(force: boolean): RestartReply
   setAutoRestart(on: boolean): void
+  /** Restart to install as soon as no chat is busy, once; false calls it off. */
+  restartWhenIdle(on: boolean): void
   status(): UpdateStatus
   onChange(cb: (status: UpdateStatus) => void): () => void
 }
@@ -48,7 +55,7 @@ export function createUpdateController(options: UpdateControllerOptions): Update
   const { updater, clock, idleMs } = options
   let busy: BusyState = {}
   let plan: RestartState = { ...INITIAL_RESTART, idleSince: clock.now() }
-  let status: UpdateStatus = { version: options.version, lastCheck: null, checking: false, downloaded: null, error: null, afterUpdate: options.afterUpdate ?? false, autoRestart: options.autoRestart }
+  let status: UpdateStatus = { version: options.version, lastCheck: null, checking: false, downloaded: null, error: null, afterUpdate: options.afterUpdate ?? false, autoRestart: options.autoRestart, restartWhenIdle: false }
   let timer: unknown = null
   let listeners: ((s: UpdateStatus) => void)[] = []
 
@@ -71,6 +78,7 @@ export function createUpdateController(options: UpdateControllerOptions): Update
     void options.confirmRestart().then(
       (ok) => {
         if (ok) installNow()
+        else if (status.restartWhenIdle) publish({ restartWhenIdle: false })
       },
       (err) => console.error('[update] restart confirm failed', err)
     )
@@ -79,8 +87,9 @@ export function createUpdateController(options: UpdateControllerOptions): Update
   const schedule = (): void => {
     if (timer !== null) clock.clearTimeout(timer)
     timer = null
-    if (!status.autoRestart) return
-    const at = autoRestartAt(plan, idleMs)
+    const wait = status.restartWhenIdle ? (options.whenIdleMs ?? RESTART_WHEN_IDLE_GRACE_MS) : status.autoRestart ? idleMs : null
+    if (wait === null) return
+    const at = autoRestartAt(plan, wait)
     if (at === null) return
     timer = clock.setTimeout(() => {
       timer = null
@@ -127,6 +136,12 @@ export function createUpdateController(options: UpdateControllerOptions): Update
       // Ticking the box must not restart at once over an update that has long been waiting: the idle timer starts now.
       if (on && plan.idleSince !== null) plan = { ...plan, idleSince: clock.now() }
       publish({ autoRestart: on })
+      schedule()
+    },
+    restartWhenIdle(on) {
+      // Waiting starts now, so an update that sat through an idle stretch does not go at once.
+      if (on && plan.idleSince !== null) plan = { ...plan, idleSince: clock.now() }
+      publish({ restartWhenIdle: on })
       schedule()
     },
     status: () => status,

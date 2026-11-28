@@ -396,6 +396,7 @@ const api: RendererApi = {
     check: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
     restart: (force: boolean) => ipcRenderer.invoke(IPC.UPDATE_RESTART, force),
     setAutoRestart: (on: boolean) => ipcRenderer.invoke(IPC.UPDATE_SET_AUTO_RESTART, on),
+    restartWhenIdle: (on: boolean) => ipcRenderer.invoke(IPC.UPDATE_RESTART_WHEN_IDLE, on),
     onChanged: (cb) => {
       const handler = (_e: IpcRendererEvent, status: UpdateStatus) => cb(status)
       ipcRenderer.on(IPC.UPDATE_CHANGED, handler)

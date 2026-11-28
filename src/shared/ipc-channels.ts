@@ -154,6 +154,7 @@ export const IPC = {
   UPDATE_CHECK: 'update:check',
   UPDATE_RESTART: 'update:restart',
   UPDATE_SET_AUTO_RESTART: 'update:set-auto-restart',
+  UPDATE_RESTART_WHEN_IDLE: 'update:restart-when-idle',
   UPDATE_CHANGED: 'update:changed',
   MODEL3D_VIEW: 'model3d:view',
   MODEL3D_CHANGED: 'model3d:changed',

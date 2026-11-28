@@ -9,6 +9,8 @@ interface UpdateState {
   check: () => Promise<void>
   restart: (force: boolean) => Promise<void>
   setAutoRestart: (on: boolean) => Promise<void>
+  /** Answers the busy question with "when they're done", or calls that off. */
+  restartWhenIdle: (on: boolean) => Promise<void>
   cancel: () => void
 }
 
@@ -29,5 +31,9 @@ export const useUpdateStore = create<UpdateState>()((set) => ({
     set({ confirming: reply.kind === 'confirm' ? reply.busy : null })
   },
   setAutoRestart: (on) => window.api.update.setAutoRestart(on),
+  restartWhenIdle: async (on) => {
+    set({ confirming: null })
+    await window.api.update.restartWhenIdle(on)
+  },
   cancel: () => set({ confirming: null })
 }))

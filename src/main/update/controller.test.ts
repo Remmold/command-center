@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createUpdateController, type UpdaterPort } from './controller'
+import { createUpdateController, RESTART_WHEN_IDLE_GRACE_MS, type UpdaterPort } from './controller'
 
 const MIN = 60_000
 
@@ -165,5 +165,86 @@ describe('update controller', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(updater.installs).toBe(1)
     expect(marked).toBe(1)
+  })
+
+  describe('restart when idle', () => {
+    it('waits for every busy chat, then restarts once nothing has been busy for the grace period', async () => {
+      const { updater, controller } = setup(false)
+      updater.deliver('0.1.2')
+      controller.feed({ kind: 'sent', paneId: 'a', uuid: 'u1' })
+      controller.feed({ kind: 'approval-raised', paneId: 'b', requestId: 'r1' })
+      controller.restartWhenIdle(true)
+      expect(controller.status().restartWhenIdle).toBe(true)
+      await vi.advanceTimersByTimeAsync(30 * MIN)
+      expect(updater.installs).toBe(0)
+
+      controller.feed({ kind: 'claude-event', paneId: 'a', event: { type: 'result' } })
+      await vi.advanceTimersByTimeAsync(MIN)
+      expect(updater.installs).toBe(0)
+      controller.feed({ kind: 'approval-resolved', paneId: 'b', requestId: 'r1' })
+      await vi.advanceTimersByTimeAsync(RESTART_WHEN_IDLE_GRACE_MS - 1)
+      expect(updater.installs).toBe(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(updater.installs).toBe(1)
+    })
+
+    it('a chat busy again inside the grace period holds the restart until it is idle again', async () => {
+      const { updater, controller } = setup(false)
+      updater.deliver('0.1.2')
+      controller.feed({ kind: 'sent', paneId: 'a', uuid: 'u1' })
+      controller.restartWhenIdle(true)
+      controller.feed({ kind: 'claude-event', paneId: 'a', event: { type: 'result' } })
+      await vi.advanceTimersByTimeAsync(RESTART_WHEN_IDLE_GRACE_MS - 1)
+      controller.feed({ kind: 'sent', paneId: 'a', uuid: 'u2' })
+      await vi.advanceTimersByTimeAsync(10 * MIN)
+      expect(updater.installs).toBe(0)
+      controller.feed({ kind: 'claude-event', paneId: 'a', event: { type: 'result' } })
+      await vi.advanceTimersByTimeAsync(RESTART_WHEN_IDLE_GRACE_MS)
+      expect(updater.installs).toBe(1)
+    })
+
+    it('turned off again, it never restarts by itself', async () => {
+      const { updater, controller } = setup(false)
+      updater.deliver('0.1.2')
+      controller.feed({ kind: 'sent', paneId: 'a', uuid: 'u1' })
+      controller.restartWhenIdle(true)
+      controller.restartWhenIdle(false)
+      controller.feed({ kind: 'claude-event', paneId: 'a', event: { type: 'result' } })
+      await vi.advanceTimersByTimeAsync(60 * MIN)
+      expect(updater.installs).toBe(0)
+      expect(controller.status().restartWhenIdle).toBe(false)
+    })
+
+    it('a no at the quit confirm turns it off, so it does not ask again on the next idle moment', async () => {
+      const updater = new FakeUpdater()
+      let asked = 0
+      const controller = createUpdateController({
+        updater, clock, version: '0.1.1', idleMs: 5 * MIN, checkEveryMs: 30 * MIN, autoRestart: false,
+        confirmRestart: async () => {
+          asked++
+          return false
+        }
+      })
+      updater.deliver('0.1.2')
+      controller.feed({ kind: 'sent', paneId: 'a', uuid: 'u1' })
+      controller.restartWhenIdle(true)
+      controller.feed({ kind: 'claude-event', paneId: 'a', event: { type: 'result' } })
+      await vi.advanceTimersByTimeAsync(RESTART_WHEN_IDLE_GRACE_MS)
+      expect(asked).toBe(1)
+      expect(controller.status().restartWhenIdle).toBe(false)
+      controller.feed({ kind: 'sent', paneId: 'a', uuid: 'u2' })
+      controller.feed({ kind: 'claude-event', paneId: 'a', event: { type: 'result' } })
+      await vi.advanceTimersByTimeAsync(60 * MIN)
+      expect(asked).toBe(1)
+      expect(updater.installs).toBe(0)
+    })
+
+    it('is off at start and does nothing before an update is downloaded', async () => {
+      const { updater, controller } = setup(false)
+      expect(controller.status().restartWhenIdle).toBe(false)
+      controller.restartWhenIdle(true)
+      await vi.advanceTimersByTimeAsync(60 * MIN)
+      expect(updater.installs).toBe(0)
+    })
   })
 })

@@ -439,6 +439,8 @@ export interface UpdateStatus {
   afterUpdate: boolean
   /** Restart by itself to install once nothing has been busy for a while; off waits for a click or the next quit. */
   autoRestart: boolean
+  /** A restart asked for once no chat is busy, still waiting; off after it goes or is called off. */
+  restartWhenIdle: boolean
 }
 
 export type RestartReply = { kind: 'none' } | { kind: 'restart' } | { kind: 'confirm'; busy: string[] }
@@ -767,6 +769,7 @@ export interface RendererApi {
     /** Restart to update; `force` answers the busy question. */
     restart: (force: boolean) => Promise<RestartReply>
     setAutoRestart: (on: boolean) => Promise<void>
+    restartWhenIdle: (on: boolean) => Promise<void>
     onChanged: (cb: (status: UpdateStatus) => void) => () => void
   }
 }
