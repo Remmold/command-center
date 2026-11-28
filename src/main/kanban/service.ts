@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { kanbanFileName, parseKanbanUrl, tokenRefusal, type KanbanProject, type KanbanProjectStatus, type KanbanState } from '../../shared/kanban'
-import { GLAB_TIMEOUT_MS, graphqlArgs, tokenCheckArgs, type GlabResult, type GlabRunner } from './glab'
+import { GLAB_MISSING, GLAB_TIMED_OUT, GLAB_TIMEOUT_MS, glabFailed, graphqlArgs, tokenCheckArgs, type GlabResult, type GlabRunner } from './glab'
 import { BOARD_QUERY, CLOSED_CARDS_QUERY, OPEN_CARDS_QUERY } from './queries'
 import { cardsFrom, columnsFrom, renderSnapshot, type KanbanCard } from './snapshot'
 
@@ -25,6 +25,16 @@ export interface KanbanServiceDeps {
 }
 
 class RefreshFailure extends Error {}
+
+const NOT_JSON = glabFailed('its answer is not JSON')
+
+/** What a failed glab call records. GitLab refusing the token check (no login, an OAuth token) reads as the scope refusal. */
+function failureReason(result: Extract<GlabResult, { ok: false }>, host: string, tokenCheck: boolean): string {
+  if (result.failure === 'missing') return GLAB_MISSING
+  if (result.failure === 'timeout') return GLAB_TIMED_OUT
+  if (result.failure === 'refused' && tokenCheck) return tokenRefusal(host)
+  return glabFailed(result.error || 'no error output')
+}
 
 const iso = (ms: number): string => new Date(ms).toISOString()
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
@@ -105,30 +115,33 @@ export function createKanbanService(deps: KanbanServiceDeps) {
   const call = (args: string[]): Promise<GlabResult> => {
     let timeout: NodeJS.Timeout | undefined
     const late = new Promise<GlabResult>((done) => {
-      timeout = setTimeout(() => done({ ok: false, error: 'glab did not answer within 60 seconds' }), GLAB_TIMEOUT_MS)
+      timeout = setTimeout(() => done({ ok: false, failure: 'timeout', error: '' }), GLAB_TIMEOUT_MS)
     })
     return Promise.race([deps.run(args, abort.signal), late]).finally(() => clearTimeout(timeout))
   }
 
-  const tokenIsReadOnly = async (host: string): Promise<boolean> => {
+  /** Null when the token can only read; else why nothing may be fetched from this host. */
+  const tokenProblem = async (host: string): Promise<string | null> => {
     const result = await call(tokenCheckArgs(host))
-    if (!result.ok) return false
+    if (!result.ok) return failureReason(result, host, true)
+    let scopes: unknown
     try {
-      const scopes = (JSON.parse(result.stdout) as { scopes?: unknown }).scopes
-      return Array.isArray(scopes) && scopes.length > 0 && scopes.every((s) => typeof s === 'string' && READ_SCOPES.has(s))
+      scopes = (JSON.parse(result.stdout) as { scopes?: unknown } | null)?.scopes
     } catch {
-      return false
+      return NOT_JSON
     }
+    const readOnly = Array.isArray(scopes) && scopes.length > 0 && scopes.every((s) => typeof s === 'string' && READ_SCOPES.has(s))
+    return readOnly ? null : tokenRefusal(host)
   }
 
   const graphql = async (host: string, path: string, query: string, variables: Record<string, string>): Promise<unknown> => {
     const result = await call(graphqlArgs(host, query, variables))
-    if (!result.ok) throw new RefreshFailure(result.error)
+    if (!result.ok) throw new RefreshFailure(failureReason(result, host, false))
     let json: { data?: { project?: unknown }; errors?: { message?: unknown }[] }
     try {
       json = JSON.parse(result.stdout) as typeof json
     } catch {
-      throw new RefreshFailure('glab answered with something that is not JSON')
+      throw new RefreshFailure(NOT_JSON)
     }
     const error = json.errors?.find((e) => typeof e?.message === 'string')?.message
     if (error) throw new RefreshFailure(`GitLab answered: ${flat(String(error))}`)
@@ -186,7 +199,7 @@ export function createKanbanService(deps: KanbanServiceDeps) {
     }
     await fs.mkdir(deps.folder, { recursive: true })
     await sweep(projects.map((p) => fileOf(p.url)))
-    const readOnly = new Map<string, boolean>()
+    const problems = new Map<string, string | null>()
     for (const project of projects) {
       if (stopped) break
       const file = fileOf(project.url)
@@ -196,11 +209,12 @@ export function createKanbanService(deps: KanbanServiceDeps) {
         await recordFailure(file, project, label, deps.now(), 'the URL names no GitLab project')
         continue
       }
-      if (!readOnly.has(parsed.host)) readOnly.set(parsed.host, await tokenIsReadOnly(parsed.host))
+      if (!problems.has(parsed.host)) problems.set(parsed.host, await tokenProblem(parsed.host))
       if (stopped) break
       if (!(await listed(project.url))) continue
-      if (!readOnly.get(parsed.host)) {
-        await recordFailure(file, project, label, deps.now(), tokenRefusal(parsed.host))
+      const problem = problems.get(parsed.host)
+      if (problem) {
+        await recordFailure(file, project, label, deps.now(), problem)
         continue
       }
       try {

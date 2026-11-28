@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { tokenRefusal, type KanbanProject } from '../../shared/kanban'
-import type { GlabResult, GlabRunner } from './glab'
+import { GLAB_MISSING, GLAB_TIMED_OUT, type GlabResult, type GlabRunner } from './glab'
 import { createKanbanService } from './service'
 import tokenReadApi from './fixtures/token-read-api.json'
 import board from './fixtures/board.json'
@@ -48,7 +48,7 @@ interface Answers {
   open?: Record<string, unknown>
   closed?: Record<string, unknown>
   /** Replaces every answer: a failed glab call. */
-  fail?: string
+  fail?: GlabResult
 }
 
 const ok = (json: unknown): GlabResult => ({ ok: true, stdout: JSON.stringify(json) })
@@ -57,14 +57,14 @@ function fakeGlab(answers: Answers = {}) {
   const calls: string[][] = []
   const run: GlabRunner = async (args) => {
     calls.push([...args])
-    if (answers.fail) return { ok: false, error: answers.fail }
+    if (answers.fail) return answers.fail
     if (args.includes('personal_access_tokens/self')) return ok(answers.token ?? tokenReadApi)
     const query = args.find((a) => a.startsWith('query='))?.slice(6) ?? ''
     const after = args.find((a) => a.startsWith('after='))?.slice(6) ?? ''
     if (query.includes('KanbanBoard')) return ok(answers.board ?? board)
     if (query.includes('KanbanOpenCards')) return ok((answers.open ?? { '': openCards })[after])
     if (query.includes('KanbanClosedCards')) return ok((answers.closed ?? { '': closedCards })[after])
-    return { ok: false, error: 'unexpected call' }
+    return { ok: false, failure: 'failed', error: 'unexpected call' }
   }
   return { run, calls }
 }
@@ -129,8 +129,8 @@ describe('a kanban refresh', () => {
     expect(state.projects[0].cards).toBeNull()
   })
 
-  it('fetches nothing when the token check fails, as for an OAuth login or no login', async () => {
-    const { run, calls } = fakeGlab({ fail: '404 Not Found' })
+  it('fetches nothing when GitLab refuses the token check, as for an OAuth login or no login', async () => {
+    const { run, calls } = fakeGlab({ fail: { ok: false, failure: 'refused', error: 'glab: 404 Not Found (HTTP 404)' } })
     const state = await service(run).refresh()
     expect(calls).toHaveLength(1)
     expect(state.projects[0].lastError).toBe(tokenRefusal(HOST))
@@ -231,11 +231,31 @@ describe('a kanban refresh', () => {
     await service(good.run, undefined, () => now).refresh()
     const before = snapshot()
     now = NOW + 15 * 60_000
-    const state = await service(fakeGlab({ fail: 'dial tcp: lookup git.toxicrainstudios.com: no such host' }).run, undefined, () => now).refresh()
+    const fail: GlabResult = { ok: false, failure: 'failed', error: 'dial tcp: lookup git.toxicrainstudios.com: no such host' }
+    const state = await service(fakeGlab({ fail }).run, undefined, () => now).refresh()
     const after = snapshot()
     const changed = after.split('\n').filter((l, i) => l !== before.split('\n')[i])
-    expect(changed).toEqual([`Last refresh: failed at 2026-11-28T12:15:00.000Z: ${tokenRefusal(HOST)}`])
-    expect(state.projects[0]).toMatchObject({ fetchedAt: '2026-11-28T12:00:00.000Z', cards: 1, lastError: tokenRefusal(HOST) })
+    const reason = 'glab failed: dial tcp: lookup git.toxicrainstudios.com: no such host'
+    expect(changed).toEqual([`Last refresh: failed at 2026-11-28T12:15:00.000Z: ${reason}`])
+    expect(state.projects[0]).toMatchObject({ fetchedAt: '2026-11-28T12:00:00.000Z', cards: 1, lastError: reason })
+  })
+
+  it.each<[string, GlabResult, string]>([
+    ['glab can’t be started', { ok: false, failure: 'missing', error: 'spawn glab ENOENT' }, GLAB_MISSING],
+    ['the token check times out', { ok: false, failure: 'timeout', error: '' }, GLAB_TIMED_OUT],
+    ['glab exits with an error', { ok: false, failure: 'failed', error: 'error connecting to git.toxicrainstudios.com' }, 'glab failed: error connecting to git.toxicrainstudios.com'],
+    ['the token check answers with something that is not JSON', { ok: true, stdout: '<html>proxy login</html>' }, 'glab failed: its answer is not JSON'],
+    ['GitLab refuses the token check', { ok: false, failure: 'refused', error: 'glab: 401 Unauthorized (HTTP 401)' }, tokenRefusal(HOST)]
+  ])('when %s, records what happened, fetches nothing and keeps the cards', async (_name, fail, reason) => {
+    let now = NOW
+    await service(fakeGlab().run, undefined, () => now).refresh()
+    now = NOW + 60_000
+    const { run, calls } = fakeGlab({ fail })
+    const state = await service(run, undefined, () => now).refresh()
+    expect(calls).toHaveLength(1)
+    expect(state.projects[0]).toMatchObject({ cards: 1, fetchedAt: '2026-11-28T12:00:00.000Z', lastError: reason })
+    expect(snapshot()).toContain(`Last refresh: failed at 2026-11-28T12:01:00.000Z: ${reason}`)
+    expect(snapshot()).toContain('### #49 Boss: Void Herald')
   })
 
   it('on a failed card query after a good token check, records glab’s reason and keeps the cards', async () => {
@@ -243,10 +263,16 @@ describe('a kanban refresh', () => {
     await service(fakeGlab().run, undefined, () => now).refresh()
     now = NOW + 60_000
     const { run } = fakeGlab()
-    const failing: GlabRunner = async (args) => (args.includes('graphql') ? { ok: false, error: 'glab did not answer within 60 seconds' } : run(args))
+    const failing: GlabRunner = async (args) => (args.includes('graphql') ? { ok: false, failure: 'timeout', error: '' } : run(args))
     const state = await service(failing, undefined, () => now).refresh()
-    expect(state.projects[0]).toMatchObject({ cards: 1, lastError: 'glab did not answer within 60 seconds' })
+    expect(state.projects[0]).toMatchObject({ cards: 1, lastError: GLAB_TIMED_OUT })
     expect(snapshot()).toContain('### #49 Boss: Void Herald')
+  })
+
+  it('names a card query whose answer is not JSON as a glab failure', async () => {
+    const { run } = fakeGlab()
+    const garbled: GlabRunner = async (args) => (args.includes('graphql') ? { ok: true, stdout: 'garbled' } : run(args))
+    expect((await service(garbled).refresh()).projects[0].lastError).toBe('glab failed: its answer is not JSON')
   })
 
   it('records a GraphQL error and a missing project as failures', async () => {
@@ -273,7 +299,7 @@ describe('a kanban refresh', () => {
     await vi.advanceTimersByTimeAsync(1)
     vi.useRealTimers()
     const state = await refresh
-    expect(state.projects[0].lastError).toBe(tokenRefusal(HOST))
+    expect(state.projects[0].lastError).toBe(GLAB_TIMED_OUT)
   })
 
   it('runs one refresh at a time: a second call during a run waits for it and starts none', async () => {

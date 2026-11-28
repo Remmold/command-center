@@ -4,7 +4,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { _electron, test as base, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { FAKE_BIN, assertFakeClaude, assertFakeModel3d } from './guard'
+import { FAKE_BIN, FAKE_GLAB, assertFakeClaude, assertFakeGlab, assertFakeModel3d } from './guard'
 import { treeOf, type ProcessRow } from './processTree'
 
 const REPO = resolve(__dirname, '..')
@@ -115,6 +115,8 @@ interface Launched {
   root: string
   /** The 3D service's jobs folder and its fake engine, worker and coord board. */
   model3d: Model3dFakes
+  /** The fake glab's state file (the token's scopes and a delay, read on every call) and its call log. */
+  glab: GlabFakes
   /** Quits the app and starts it again on the same user data, as a restart would; use the returned app and page from then on. */
   relaunch: () => Promise<{ app: ElectronApplication; page: Page }>
 }
@@ -236,6 +238,22 @@ function model3dEnv(fakes: Model3dFakes): Record<string, string> {
   }
 }
 
+export interface GlabFakes {
+  state: string
+  log: string
+}
+
+const glabFakes = (root: string): GlabFakes => ({ state: join(root, 'fake-glab-state.json'), log: join(root, 'fake-glab.log') })
+
+/** Every glab call the app made, by its arguments. */
+export function glabCalls({ log }: GlabFakes): string[][] {
+  if (!existsSync(log)) return []
+  return readFileSync(log, 'utf-8')
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => (JSON.parse(l) as { argv: string[] }).argv)
+}
+
 function seedDirs(
   root: string,
   userSettings: Record<string, unknown> | null
@@ -272,12 +290,16 @@ function appEnv(dirs: ReturnType<typeof seedDirs>, script: ScriptName, model3d: 
     FAKE_CLAUDE_LOG: dirs.logFile,
     CLAUDE_CONFIG_DIR: dirs.configDir,
     CC_VSCODE_USER_DIR: dirs.vscodeUserDir,
+    CC_GLAB_BIN: FAKE_GLAB,
+    FAKE_GLAB_STATE: glabFakes(root).state,
+    FAKE_GLAB_LOG: glabFakes(root).log,
     USERPROFILE: dirs.home,
     HOME: dirs.home,
     ...model3dEnv(model3d)
   })
   Object.assign(env, extra)
   assertFakeClaude(env.CC_CLAUDE_BIN)
+  assertFakeGlab(env.CC_GLAB_BIN)
   assertFakeModel3d(env, root)
   return env
 }
@@ -353,7 +375,7 @@ export const test = base.extend<{ script: ScriptName; userSettings: Record<strin
           current = await start()
           return current
         }
-        await use({ ...current, log: new FakeLog(dirs.logFile), workspace: dirs.workspace, configDir: dirs.configDir, vscodeUserDir: dirs.vscodeUserDir, root, model3d, relaunch })
+        await use({ ...current, log: new FakeLog(dirs.logFile), workspace: dirs.workspace, configDir: dirs.configDir, vscodeUserDir: dirs.vscodeUserDir, root, model3d, glab: glabFakes(root), relaunch })
       } finally {
         await shutdown(current.app)
       }

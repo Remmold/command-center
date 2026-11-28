@@ -52,7 +52,9 @@ export function PageGroup({ title, icon, actions, children }: GroupProps) {
   )
 }
 
-/** Muted secondary prose under a group or row. */
-export function PageNote({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-muted">{children}</p>
+const NOTE_TONES = { muted: 'text-muted', warning: 'text-warning' } as const
+
+/** Secondary prose under a group or row; `warning` for what went wrong, e.g. a row's last error. */
+export function PageNote({ children, tone = 'muted' }: { children: ReactNode; tone?: keyof typeof NOTE_TONES }) {
+  return <p className={`text-xs ${NOTE_TONES[tone]}`}>{children}</p>
 }

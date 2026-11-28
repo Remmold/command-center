@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 
 export const FAKE_BIN = join(resolve(__dirname, '..'), 'tools', 'fake-claude', 'fake-claude.mjs')
+export const FAKE_GLAB = join(resolve(__dirname, '..'), 'tools', 'fake-glab', 'fake-glab.mjs')
 
 /**
  * Before 24.16, Node's libuv calls RtlGetVersion with an uninitialised struct size on every loopback connect
@@ -23,6 +24,13 @@ export function workerCrashWarning(version: string, platform: string): string | 
 export function assertFakeClaude(bin: string | undefined): void {
   if (!bin || resolve(bin) !== FAKE_BIN || !existsSync(FAKE_BIN)) {
     throw new Error(`e2e refuses to run: CC_CLAUDE_BIN must be ${FAKE_BIN}, got ${bin || '(unset)'}`)
+  }
+}
+
+/** The suite must never reach GitLab: without this repo's fake glab the app would run the real one from PATH. */
+export function assertFakeGlab(bin: string | undefined): void {
+  if (!bin || resolve(bin) !== FAKE_GLAB || !existsSync(FAKE_GLAB)) {
+    throw new Error(`e2e refuses to run: CC_GLAB_BIN must be ${FAKE_GLAB}, got ${bin || '(unset)'}`)
   }
 }
 

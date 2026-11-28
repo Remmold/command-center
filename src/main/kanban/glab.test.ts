@@ -61,13 +61,20 @@ describe('the glab runner', () => {
 
   it('reports the first line of glab’s error output when it fails', async () => {
     const script = join(dir, 'fail-glab.mjs')
-    writeFileSync(script, "process.stderr.write('\\nERROR: 401 Unauthorized\\nmore\\n'); process.exit(1)\n")
+    writeFileSync(script, "process.stderr.write('\\nERROR: could not resolve host\\nmore\\n'); process.exit(1)\n")
     const result = await createGlabRunner({ ...process.env, CC_GLAB_BIN: script })(['api'])
-    expect(result).toEqual({ ok: false, error: 'ERROR: 401 Unauthorized' })
+    expect(result).toEqual({ ok: false, failure: 'failed', error: 'ERROR: could not resolve host' })
+  })
+
+  it('tells GitLab refusing the call (an HTTP 4xx) apart from other failures', async () => {
+    const script = join(dir, 'refused-glab.mjs')
+    writeFileSync(script, `process.stdout.write('{"message":"401 Unauthorized"}'); process.stderr.write('glab: 401 Unauthorized (HTTP 401)\\n'); process.exit(1)\n`)
+    const result = await createGlabRunner({ ...process.env, CC_GLAB_BIN: script })(['api'])
+    expect(result).toEqual({ ok: false, failure: 'refused', error: 'glab: 401 Unauthorized (HTTP 401)' })
   })
 
   it('says glab is missing when it is not on PATH', async () => {
     const result = await createGlabRunner({ PATH: dir, Path: dir })(['api'])
-    expect(result).toEqual({ ok: false, error: 'glab was not found on PATH; install it with winget install GLab.GLab' })
+    expect(result).toMatchObject({ ok: false, failure: 'missing' })
   })
 })

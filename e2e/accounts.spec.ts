@@ -1,9 +1,9 @@
 import type { RendererApi } from '../src/shared/types'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator } from '@playwright/test'
 import { BASIC_REPLY } from './common'
-import { delayClaudeStart, evaluateMain, expect, newChatIn, send, sessionList, startSession, test } from './harness'
+import { delayClaudeStart, evaluateMain, expect, glabCalls, newChatIn, send, sessionList, startSession, test, transcriptsOf } from './harness'
 
 function folderUri(path: string): string {
   const [drive, ...rest] = path.split(/[\\/]/)
@@ -384,5 +384,66 @@ test('a VS Code profile’s folder is offered, adopted logged in, never written 
     await expect.poll(() => resumedOn(work)).toBe(true)
     await expect(workBadge).not.toContainText('pending')
     await expect(page.getByText(/^Running on/)).toBeHidden()
+  })
+})
+
+test('Settings, Main chat lists the exposed memory with file counts; a kanban project added there shows its card count and fetch time after Refresh, a press during a run joins it, a write-scoped glab token shows the refusal and keeps the cards, a removed workspace is named, and Remove deletes the snapshot', async ({ launched }) => {
+  const { page, root, glab } = launched
+  const memory = join(transcriptsOf(launched), 'memory')
+  mkdirSync(memory, { recursive: true })
+  writeFileSync(join(memory, 'MEMORY.md'), '- [A rule](rule.md)\n')
+  writeFileSync(join(memory, 'rule.md'), 'a rule\n')
+  const url = 'https://git.toxicrainstudios.com/junior/kanban-board'
+  const snapshot = join(root, 'user-data', 'feature-digest', 'gitlab', 'git-toxicrainstudios-com-junior-kanban-board.md')
+  const tokenChecks = () => glabCalls(glab).filter((c) => c.includes('personal_access_tokens/self')).length
+  const nav = page.getByRole('navigation', { name: 'Settings sections' })
+  const section = page.getByRole('region', { name: 'Main chat' })
+  const project = section.getByRole('listitem').filter({ hasText: url })
+  const refresh = section.getByRole('button', { name: /^Refresh/ })
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await nav.getByText('Accounts', { exact: true }).click()
+  await expect(section.getByRole('listitem').filter({ hasText: memory })).toContainText('2 files')
+  await expect(section).toContainText(
+    'the app reads GitLab only through glab, read-only, and writes a snapshot the main chat may read. Log glab in once with glab auth login --hostname <host> and a personal access token that has only the read_api scope.'
+  )
+
+  await test.step('an added project is fetched on Refresh; a second press during the run joins it', async () => {
+    await section.getByRole('textbox', { name: 'kanban project URL' }).fill(url)
+    await expect(section.getByRole('combobox', { name: 'kanban project workspace' })).toHaveValue('e2e-workspace')
+    await section.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(project).toContainText('not fetched yet')
+    expect(tokenChecks()).toBe(0)
+    writeFileSync(glab.state, JSON.stringify({ scopes: ['read_api'], tokenDelayMs: 1500 }))
+    await refresh.click()
+    await expect(refresh).toHaveText('Refreshing…')
+    await refresh.click()
+    await expect(project).toContainText('1 card · fetched ')
+    await expect(refresh).toHaveText('Refresh')
+    expect(tokenChecks()).toBe(1)
+    const fetched = /^Fetched: (\S+)$/m.exec(readFileSync(snapshot, 'utf-8'))?.[1] ?? 'missing'
+    const shown = await page.evaluate((iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), fetched)
+    await expect(project).toContainText(`1 card · fetched ${shown}`)
+  })
+
+  await test.step('a write-scoped token fetches nothing, shows the refusal and keeps the cards', async () => {
+    writeFileSync(glab.state, JSON.stringify({ scopes: ['read_api', 'api'] }))
+    await refresh.click()
+    await expect(project).toContainText(
+      "glab's token for git.toxicrainstudios.com can write or can't be checked; log glab in with a personal access token that has only the read_api scope."
+    )
+    await expect(project).toContainText('1 card · fetched ')
+    expect(glabCalls(glab).filter((c) => c.includes('graphql'))).toHaveLength(3)
+  })
+
+  await test.step('a project whose workspace is removed stays and says so; Remove deletes its snapshot file', async () => {
+    await page.evaluate(() => (globalThis as unknown as { api: RendererApi }).api.workspaces.remove('e2e-workspace'))
+    await nav.getByText('Workspaces', { exact: true }).click()
+    await nav.getByText('Accounts', { exact: true }).click()
+    await expect(project).toContainText('workspace removed')
+    expect(existsSync(snapshot)).toBe(true)
+    await project.getByRole('button', { name: 'Remove' }).click()
+    await expect(project).toBeHidden()
+    expect(existsSync(snapshot)).toBe(false)
   })
 })

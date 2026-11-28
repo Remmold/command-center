@@ -6,7 +6,20 @@ export const GLAB_TIMEOUT_MS = 60_000
 
 const MAX_BUFFER = 64 * 1024 * 1024
 
-export type GlabResult = { ok: true; stdout: string } | { ok: false; error: string }
+/**
+ * Why a glab call failed: glab can't be started, it ran past 60 seconds, the refresh was stopped, GitLab answered with an
+ * HTTP 4xx (not logged in, an OAuth token, no such project), or any other non-zero exit.
+ */
+export type GlabFailure = 'missing' | 'timeout' | 'stopped' | 'refused' | 'failed'
+
+/** On failure, `error` is the first line of glab's error output. */
+export type GlabResult = { ok: true; stdout: string } | { ok: false; failure: GlabFailure; error: string }
+
+export const GLAB_MISSING = 'glab is not installed or not on PATH; install it with winget install GLab.GLab, then log in with a read_api token.'
+export const GLAB_TIMED_OUT = 'glab did not answer within 60 seconds (offline?).'
+export const glabFailed = (line: string): string => `glab failed: ${line}`
+
+const HTTP_REFUSAL = /\bHTTP 4\d\d\b|\b40[134] (?:Unauthorized|Forbidden|Not Found)\b/i
 
 /** Runs glab with exactly these arguments; never through a shell. */
 export type GlabRunner = (args: readonly string[], signal?: AbortSignal) => Promise<GlabResult>
@@ -30,13 +43,15 @@ export function createGlabRunner(env: NodeJS.ProcessEnv = process.env): GlabRunn
         execFile(command, [...lead, ...args], { timeout: GLAB_TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true, env: childEnv, signal }, (err, stdout, stderr) => {
           if (!err) return done({ ok: true, stdout: stdout.toString() })
           const e = err as NodeJS.ErrnoException & { killed?: boolean }
-          if (e.code === 'ENOENT') return done({ ok: false, error: 'glab was not found on PATH; install it with winget install GLab.GLab' })
-          if (e.name === 'AbortError') return done({ ok: false, error: 'the refresh was stopped' })
-          if (e.killed) return done({ ok: false, error: 'glab did not answer within 60 seconds' })
-          done({ ok: false, error: firstLine(stderr.toString()) || firstLine(stdout.toString()) || e.message })
+          if (e.code === 'ENOENT') return done({ ok: false, failure: 'missing', error: e.message })
+          if (e.name === 'AbortError') return done({ ok: false, failure: 'stopped', error: 'the refresh was stopped' })
+          if (e.killed) return done({ ok: false, failure: 'timeout', error: '' })
+          const [out, errOut] = [stdout.toString(), stderr.toString()]
+          const error = firstLine(errOut) || firstLine(out) || e.message
+          done({ ok: false, failure: HTTP_REFUSAL.test(`${errOut}\n${out}`) ? 'refused' : 'failed', error })
         })
       } catch (err) {
-        done({ ok: false, error: err instanceof Error ? err.message : String(err) })
+        done({ ok: false, failure: 'failed', error: err instanceof Error ? err.message : String(err) })
       }
     })
 }

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FAKE_BIN, assertFakeClaude, assertFakeModel3d, workerCrashWarning } from './guard'
+import { FAKE_BIN, FAKE_GLAB, assertFakeClaude, assertFakeGlab, assertFakeModel3d, workerCrashWarning } from './guard'
 
 describe('workerCrashWarning', () => {
   it.each(['v24.15.0', 'v24.0.0', 'v22.23.5', 'v20.19.0'])('warns for %s on Windows', (version) => {
@@ -31,6 +31,16 @@ describe('assertFakeClaude', () => {
       expect(() => assertFakeClaude(bin)).toThrow(/e2e refuses to run/)
     }
   )
+})
+
+describe('assertFakeGlab', () => {
+  it('accepts the repo fake', () => {
+    expect(() => assertFakeGlab(FAKE_GLAB)).not.toThrow()
+  })
+
+  it.each([undefined, '', 'glab', String.raw`C:\Users\someone\AppData\Local\Microsoft\WinGet\Links\glab.exe`])('refuses %s', (bin) => {
+    expect(() => assertFakeGlab(bin)).toThrow(/e2e refuses to run/)
+  })
 })
 
 describe('assertFakeModel3d', () => {

@@ -17,6 +17,7 @@ import { Select } from '../ui/Select'
 import { TextField } from '../ui/TextField'
 import { VsCodeAccountsBanner } from '../VsCodeAccountsBanner'
 import { AccountColorPicker } from './AccountColorPicker'
+import { KanbanProjects } from './KanbanProjects'
 
 export function AccountsSettings() {
   const profiles = useProfilesStore((s) => s.profiles)
@@ -119,6 +120,7 @@ function MainChatAccount() {
           ? 'No exposed memory folder exists yet. The main chat may read the Claude memory of each workspace, each feature worktree and its own folder, once a session writes some.'
           : "The exposed memory: the Claude memory folders the main chat may read, one per workspace, feature worktree and its own folder, under each one's account. Nothing else in a Claude folder is readable."}
       </PageNote>
+      <KanbanProjects />
     </PageGroup>
   )
 }
