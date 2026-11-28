@@ -9,6 +9,7 @@ export const REFRESH_EVERY_MS = 15 * 60_000
 const CLOSED_WINDOW_MS = 30 * 86_400_000
 /** Guards against a cursor that never ends: 50 pages of 100 cards. */
 const MAX_PAGES = 50
+const HEADER_BYTES = 4096
 const READ_SCOPES = new Set(['read_api', 'read_user', 'read_repository', 'read_registry'])
 
 export interface KanbanServiceDeps {
@@ -48,6 +49,21 @@ async function writeAtomic(file: string, text: string): Promise<void> {
   await fs.rename(`${file}.tmp`, file)
 }
 
+/** The start of a snapshot file, enough for its header: the status is read on every digest write, and a file can hold 1 MB of cards. */
+async function readHead(file: string): Promise<string | null> {
+  let handle: fs.FileHandle | undefined
+  try {
+    handle = await fs.open(file, 'r')
+    const buffer = Buffer.alloc(HEADER_BYTES)
+    const { bytesRead } = await handle.read(buffer, 0, HEADER_BYTES, 0)
+    return buffer.subarray(0, bytesRead).toString('utf-8')
+  } catch {
+    return null
+  } finally {
+    await handle?.close()
+  }
+}
+
 async function readText(file: string): Promise<string | null> {
   try {
     return await fs.readFile(file, 'utf-8')
@@ -73,7 +89,7 @@ export function createKanbanService(deps: KanbanServiceDeps) {
     const statuses = await Promise.all(
       projects.map(async (p): Promise<KanbanProjectStatus> => {
         const file = fileOf(p.url)
-        const text = await readText(file)
+        const text = await readHead(file)
         const header = text === null ? { fetchedAt: null, cards: null, lastRefreshAt: null, lastError: null } : readHeader(text)
         return { url: p.url, workspaceId: p.workspaceId, workspaceLabel: await deps.workspaceLabel(p.workspaceId), file, ...header }
       })
@@ -195,6 +211,7 @@ export function createKanbanService(deps: KanbanServiceDeps) {
         await writeAtomic(file, renderSnapshot({ url: project.url, workspaceLabel: label, fetchedAt: iso(now), lastRefresh: `Last refresh: ok at ${iso(now)}`, cards, columns }))
       } catch (err) {
         if (stopped) break
+        if (!(await listed(project.url))) continue
         await recordFailure(file, project, label, deps.now(), err instanceof Error ? err.message : String(err))
       }
     }
