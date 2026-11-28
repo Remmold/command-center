@@ -29,6 +29,16 @@ describe('yourTurnSteps', () => {
     expect(yourTurnSteps('**TLDR – Your Turn**\n1) Play a round')).toEqual(['Play a round'])
   })
 
+  it('keeps the steps after a step’s fenced command, and adds the command to its step', () => {
+    const reply = ['### TL;DR — your turn', '', '1. Restart the server:', '', '```', 'pnpm dev', '```', '', '2. Open the Board'].join('\n')
+    expect(yourTurnSteps(reply)).toEqual(['Restart the server: pnpm dev', 'Open the Board'])
+  })
+
+  it('ignores a TL;DR heading quoted inside a code block', () => {
+    const reply = ['### TL;DR — your turn', '1. Real step', '', 'The template reads:', '', '```markdown', '### TL;DR — your turn', '', '1. <concrete action item>', '```'].join('\n')
+    expect(yourTurnSteps(reply)).toEqual(['Real step'])
+  })
+
   it('is empty without the heading, or with a heading and no numbered steps', () => {
     expect(yourTurnSteps('1. Restart the server')).toEqual([])
     expect(yourTurnSteps('### TL;DR — your turn\n\nNothing to do.')).toEqual([])

@@ -28,7 +28,6 @@ import { headerUsage, type HeaderTone } from '../../state/usageModel'
 import { useChatPairStore } from '../../state/chatPairStore'
 import { usePaneProcesses, useProcessServers } from '../../state/backgroundProcessesStore'
 import { runningProcesses } from '../../../shared/backgroundProcesses'
-import { BackgroundAgentsBadge } from '../BackgroundAgentsBadge'
 import { SendToSessionsDialog } from './SendToSessionsDialog'
 import { pickPastSession, pickProject } from '../../state/launcherStore'
 import { closeSession } from '../../state/sessionNavigation'
@@ -570,7 +569,6 @@ function SessionListRow({ row, place, active, guest, onRename, onNewGroup }: Ses
       {guest && <GuestTag account={guest} />}
       {row.kind === 'hosted' && row.modelTag && <ListRowLabel tone="secondary" hideWhenNarrow>{row.modelTag}</ListRowLabel>}
       {row.kind === 'observed' && <VsCodeGlyph tooltip={VSCODE_TOOLTIP} />}
-      {row.kind === 'hosted' && <BackgroundAgentsBadge paneId={row.paneId} status={row.status} />}
       {row.kind === 'hosted' && <ProcessesBadge paneId={row.paneId} />}
       <StatusDot status={row.status} look="soft" />
     </ListRow>

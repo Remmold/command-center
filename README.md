@@ -9,7 +9,7 @@ Sessions are the real `claude` CLI, driven from the app, not a reimplementation.
 Six views, switched in the title bar or with **Ctrl+1** … **Ctrl+6** (Dashboard, Work, Board, Context, Processes, 3D). The app opens on the Dashboard. The gear in the title bar, or **Ctrl+,**, opens Settings.
 
 - **Dashboard**: four panels on one screen.
-  - **Needs you**: every session waiting on you, longest wait first. A Your turn session shows the steps under its last reply's "TL;DR — your turn" heading, and a robot badge counts agents still working after its turn. Click one to open it in Work.
+  - **Needs you**: every session waiting on you, longest wait first. A Your turn session shows the steps under its last reply's "TL;DR — your turn" heading. Click one to open it in Work.
   - **Now building**: features with work in progress, with their progress bar, the ticket in progress, the session's status and the last progress note. Click one to see that feature on the Board.
   - **Usage per account**: one row per account profile with how full its rate-limit window is, when it resets, and today's tokens.
   - **Live sessions**: a card per session that is Running, Needs approval or Your turn, plus every observed session that is Live, with its last reply and how long ago it last moved. Click one to open it in Work.

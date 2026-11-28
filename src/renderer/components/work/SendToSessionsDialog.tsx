@@ -2,6 +2,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react'
 import { STATUS_LABEL } from '../../../shared/needsYou'
 import { broadcastResult, broadcastTargets } from '../../state/broadcast'
 import { useGeneralSettingsStore } from '../../state/generalSettingsStore'
+import { findSessionByPane, useProjectViewsStore } from '../../state/projectViewsStore'
 import { sessionList } from '../../state/sessionList'
 import { sendToChat } from '../../state/startRequests'
 import { useToastStore } from '../../state/toastStore'
@@ -25,9 +26,12 @@ export function SendToSessionsDialog({ onClose }: { onClose: () => void }) {
 
   const send = (prompt: string): void => {
     const trimmed = prompt.trim()
-    if (!trimmed || chosen.length === 0) return
+    // A session closed since the dialog opened would leave its send waiting for good.
+    const views = useProjectViewsStore.getState()
+    const open = chosen.filter((t) => findSessionByPane(views, t.row.paneId))
+    if (!trimmed || open.length === 0) return
     onClose()
-    void Promise.all(chosen.map(async (t) => ({ title: t.row.title, reached: await sendToChat(t.row.paneId, trimmed) }))).then((sent) =>
+    void Promise.all(open.map(async (t) => ({ title: t.row.title, reached: await sendToChat(t.row.paneId, trimmed) }))).then((sent) =>
       useToastStore.getState().show(broadcastResult(sent))
     )
   }

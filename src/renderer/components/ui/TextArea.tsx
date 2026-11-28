@@ -5,8 +5,8 @@ interface Props {
   value: string
   placeholder?: string
   rows?: number
-  /** Called with the text on leaving the box, only when it changed. */
-  onCommit?: (value: string) => void
+  /** Called with the text on leaving the box, only when it changed; returns the text as kept, which the box then shows. */
+  onCommit?: (value: string) => string | void
   /** Called with the text on every keystroke, for a box whose text is used before it is left. */
   onChange?: (value: string) => void
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void
@@ -35,7 +35,9 @@ export function TextArea({ label, value, placeholder, rows = 5, onCommit, onChan
         onChange?.(e.target.value)
       }}
       onBlur={() => {
-        if (draft !== value) onCommit?.(draft)
+        if (draft === value || !onCommit) return
+        const kept = onCommit(draft)
+        if (typeof kept === 'string') setDraft(kept)
       }}
       className="w-full min-w-0 resize-y rounded border border-strong bg-input px-2 py-1 text-xs text-fg focus:border-focus focus:outline-none"
     />

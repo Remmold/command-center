@@ -74,7 +74,16 @@ function QuickRepliesGroup() {
   const setReplies = useGeneralSettingsStore((s) => s.setQuickReplies)
   return (
     <PageGroup title="Quick replies">
-      <TextArea label="Quick replies" value={replies.join('\n')} placeholder="continue" onCommit={(text) => setReplies(parseQuickReplies(text))} />
+      <TextArea
+        label="Quick replies"
+        value={replies.join('\n')}
+        placeholder="continue"
+        onCommit={(text) => {
+          const kept = parseQuickReplies(text)
+          setReplies(kept)
+          return kept.join('\n')
+        }}
+      />
       <PageNote>
         One per line, up to {MAX_QUICK_REPLIES}. Each shows as a button above every chat&apos;s message box and sends its text in one click; while
         Claude works it waits for the turn like a typed prompt. Leave it empty to hide the row.

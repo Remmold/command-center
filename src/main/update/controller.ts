@@ -69,18 +69,27 @@ export function createUpdateController(options: UpdateControllerOptions): Update
     updater.quitAndInstall()
   }
 
+  // While the question is up, another restart waits on its answer instead of asking again.
+  let asking = false
+
   // electron-updater starts the installer before it quits, so the question comes before quitAndInstall.
   const install = (): void => {
     if (!options.confirmRestart) {
       installNow()
       return
     }
+    if (asking) return
+    asking = true
     void options.confirmRestart().then(
       (ok) => {
+        asking = false
         if (ok) installNow()
         else if (status.restartWhenIdle) publish({ restartWhenIdle: false })
       },
-      (err) => console.error('[update] restart confirm failed', err)
+      (err) => {
+        asking = false
+        console.error('[update] restart confirm failed', err)
+      }
     )
   }
 
