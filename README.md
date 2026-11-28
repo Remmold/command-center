@@ -9,11 +9,11 @@ Sessions are the real `claude` CLI, driven from the app, not a reimplementation.
 Six views, switched in the title bar or with **Ctrl+1** … **Ctrl+6** (Dashboard, Work, Board, Context, Processes, 3D). The app opens on the Dashboard. The gear in the title bar, or **Ctrl+,**, opens Settings.
 
 - **Dashboard**: four panels on one screen.
-  - **Needs you**: every session waiting on you, longest wait first. Click one to open it in Work.
+  - **Needs you**: every session waiting on you, longest wait first. A Your turn session shows the steps under its last reply's "TL;DR — your turn" heading, and a robot badge counts agents still working after its turn. Click one to open it in Work.
   - **Now building**: features with work in progress, with their progress bar, the ticket in progress, the session's status and the last progress note. Click one to see that feature on the Board.
   - **Usage per account**: one row per account profile with how full its rate-limit window is, when it resets, and today's tokens.
   - **Live sessions**: a card per session that is Running, Needs approval or Your turn, plus every observed session that is Live, with its last reply and how long ago it last moved. Click one to open it in Work.
-- **Work**: one list of every session across all workspaces, grouped as **Needs you**, **Running**, **Idle** and **In VS Code**, most recent first, beside the open chat. Search filters by title, repo or worktree. **New session** asks which workspace and opens the new chat. A session's title comes from its first prompt; double-click a hosted session's row (or its menu → Rename) to rename it. A row's menu → **Close** stops the session; resume it later from the list menu's **Past sessions…**. **Ctrl+click** a row, its menu → **Open beside**, or **Split** in the chat header shows a second chat beside the first (never more than two). **Ctrl+B** hides or shows the session list (also the button at the top of the list, and the thin strip that stays in its place), and the chat takes the freed width. **Ctrl+Shift+E** shows the IDE panels (file tree, editor, git) and **Ctrl+`** the shells of the open session's workspace, both hidden by default.
+- **Work**: one list of every session across all workspaces, grouped as **Needs you**, **Running**, **Idle** and **In VS Code**, most recent first, beside the open chat. Search filters by title, repo or worktree. **New session** asks which workspace and opens the new chat. A session's title comes from its first prompt; double-click a hosted session's row (or its menu → Rename) to rename it. A row's menu → **Close** stops the session; resume it later from the list menu's **Past sessions…**. The list menu's **Send to sessions…** sends one prompt (typed, or a quick reply in one click) to every ticked session that has a running Claude; Running and Your turn ones start ticked. **Ctrl+click** a row, its menu → **Open beside**, or **Split** in the chat header shows a second chat beside the first (never more than two). **Ctrl+B** hides or shows the session list (also the button at the top of the list, and the thin strip that stays in its place), and the chat takes the freed width. **Ctrl+Shift+E** shows the IDE panels (file tree, editor, git) and **Ctrl+`** the shells of the open session's workspace, both hidden by default.
 - **Board**: one kanban of the tickets from all workspaces, in four side-by-side columns: Backlog, Blocked, In progress, Done. Filter by repo and feature, search, and group into swimlanes by feature or repo (each with its progress bar). Done hides the cards of finished features until you show them. Click a card to read the ticket in a resizable side panel (Esc closes, up/down step through the column) and jump from it to its session. Filters, grouping and the finished toggle are remembered.
 - **Context**: per workspace, everything Claude is set up to use there (CLAUDE.md files, memory, skills, agents, commands, MCP servers, plugins, settings and hooks) as context layers, with an editor beside them and a context map. A drift check starts a session that checks those files against the code.
 - **Processes**: every background process and terminal across all workspaces, grouped by workspace, running ones first, beside the selected one's output.
@@ -28,7 +28,7 @@ A full-window page with six sections (Esc closes it):
 - **Claude Code**: every setting Claude Code reads from its settings files, and its key bindings, as plain controls per layer (account, repo or local), with the value that wins beside each. Changes wait in a save bar.
 - **Apps**: start and stop your local apps.
 - **Board**: the scan roots, and the repos with tickets that aren't added yet.
-- **General**: **Start with Windows**, **Zoom** (starts at 110%, steps of about 20% as in VS Code, kept across restarts and updates), **Restart by itself to update** (off by default: a downloaded update waits for **Restart to update** or the next quit; on, the app restarts to install it once no chat has been busy for 5 minutes), and how the chat input sends.
+- **General**: **Start with Windows**, **Zoom** (starts at 110%, steps of about 20% as in VS Code, kept across restarts and updates), **Restart by itself to update** (off by default: a downloaded update waits for **Restart to update** or the next quit; on, the app restarts to install it once no chat has been busy for 5 minutes), how the chat input sends, and the **Quick replies**: one prompt per line (up to 8), each a one-click button above every chat's message box.
 
 ## Needs you
 
@@ -44,6 +44,10 @@ Session statuses:
 | Idle | No process, or a process that has not had a turn yet |
 
 Needs approval and Your turn count as waiting.
+
+## Updates
+
+A downloaded update shows **Restart to update** in the title bar. While chats are working, a click asks first and offers **Restart when they're done**: the pill then reads **Restart when idle**, and the app restarts by itself once no chat has been busy for 15 seconds. Click the pill again to call it off.
 
 ## Tray and notifications
 

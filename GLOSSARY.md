@@ -52,6 +52,22 @@ _Avoid_: Pending, blocked session
 The overlay (Ctrl+Shift+A) that lists every tool approval, question and plan the hosted sessions wait on, oldest first, and answers each one with the chat's own prompt.
 _Avoid_: Approval queue, approvals view
 
+**Your turn steps**:
+The numbered items under the "TL;DR — your turn" heading that Claude ends an actionable reply with. A Your turn session's row in Needs you and its Live session card show its last reply's steps.
+_Avoid_: Action items, todos (those are Claude's own todo list)
+
+**Quick reply**:
+A prompt Andreas sends often ("continue", "status?"), shown as a one-click button above every chat's message box. The list is set in Settings → General.
+_Avoid_: Canned prompt, macro, suggestion (that is Claude's suggested next prompt)
+
+**Send to sessions**:
+The Work list menu's dialog that sends one prompt to several hosted sessions at once, each as if typed there (a session mid-turn gets it after its turn). It offers the sessions with a process that has had a turn.
+_Avoid_: Broadcast (in UI text), send to all
+
+**Restart when idle**:
+The answer to the busy question on Restart to update that waits instead: the app restarts to install once no chat has been busy for a short grace, then the wait ends. A click on the pill calls it off.
+_Avoid_: Scheduled restart, auto-restart (that is the Settings box with its 5-minute idle wait)
+
 **Live sessions**:
 The Dashboard panel of sessions in motion: hosted sessions that are Running, Needs approval or Your turn, plus observed sessions that are Live. Broader than the observed status Live.
 _Avoid_: Active sessions, running sessions
