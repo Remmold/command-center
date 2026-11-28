@@ -1,0 +1,3 @@
+- Done: memory roots in scope/launch/reply + refusal text, exposedMemory module (+tests), digest # Memory section, role line, Settings Main chat list, IPC mainChat:memory; quick tier + build green; real-data check matched 11 folders.
+- Next: pnpm e2e e2e/featureCockpit.spec.ts, then commit, then self code review since 43645e5.
+- Open reds: none.

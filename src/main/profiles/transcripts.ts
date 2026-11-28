@@ -12,6 +12,11 @@ export function transcriptsDir(configDir: string, cwd: string): string {
   return join(configDir, 'projects', sanitizeCwd(cwd))
 }
 
+/** Claude's memory for a cwd: the `memory` folder inside its transcript folder. */
+export function memoryDir(configDir: string, cwd: string): string {
+  return join(transcriptsDir(configDir, cwd), 'memory')
+}
+
 /** `<profile folder>/projects/<sanitised cwd>/` for the workspace's profile. */
 export async function transcriptsDirForWorkspace(
   workspace: Pick<Workspace, 'path' | 'profileId'>

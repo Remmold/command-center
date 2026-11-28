@@ -251,3 +251,30 @@ describe('the 3D models section', () => {
     expect(text.indexOf('# 3D models')).toBeLessThan(text.indexOf('# Test flows'))
   })
 })
+
+describe('the Memory section', () => {
+  const memory = [
+    { path: 'C:\Users\a\.claude\projects\C--darkfall64\memory', files: 408 },
+    { path: 'C:\Users\a\.claude-work\projects\C--projects-work-continuum\memory', files: 1 }
+  ]
+
+  it('lists each exposed memory folder on its own line with its path and file count', () => {
+    const text = digestBody([feature()], { memory })
+    const section = text.slice(text.indexOf('# Memory'))
+    expect(section).toContain('- C:\Users\a\.claude\projects\C--darkfall64\memory (408 files)\n')
+    expect(section).toContain('- C:\Users\a\.claude-work\projects\C--projects-work-continuum\memory (1 file)\n')
+    expect(section).toMatch(/read MEMORY\.md first, then the files it links/)
+  })
+
+  it('says so when no memory folder exists, and leaves the section out when none is given', () => {
+    const text = digestBody([feature()], { memory: [] })
+    expect(text.slice(text.indexOf('# Memory'))).toContain('\n\nNo exposed memory folder exists yet.\n')
+    expect(digestBody([feature()])).not.toContain('# Memory')
+  })
+
+  it('comes after the workspaces and before the test flows', () => {
+    const text = digestBody([feature()], { memory, testFlowsFolder: 'C:\tf' })
+    expect(text.indexOf('# Workspaces')).toBeLessThan(text.indexOf('# Memory'))
+    expect(text.indexOf('# Memory')).toBeLessThan(text.indexOf('# Test flows'))
+  })
+})

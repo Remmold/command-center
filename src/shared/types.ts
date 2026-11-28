@@ -17,7 +17,7 @@ import type { FeatureServersView } from './featureServers'
 import type { FeatureRecord, NewFeatureRequest, NewFeatureResult, PreflightRequest, PreflightResult } from './features'
 import type { AdoptPreflight, AdoptRequest, AdoptWorkResult } from './adoptWork'
 import type { HousekeepingCheck, HousekeepingRequest, HousekeepingRun } from './housekeeping'
-import type { JustStarted, MainChatInfo } from './mainChat'
+import type { JustStarted, MainChatInfo, MemoryFolder } from './mainChat'
 import type { PreviewConfig } from './previewConfig'
 import type { PreviewDraftRead } from './previewSetup'
 import type { HistoryChange } from './chatHistory'
@@ -518,6 +518,8 @@ export interface RendererApi {
     setClaudeSession: (claudeSessionId: string) => Promise<void>
     /** Forgets the conversation so the next start is fresh; after a Go, names the feature it started. The account stays. */
     reset: (justStarted?: JustStarted) => Promise<MainChatInfo>
+    /** The exposed memory folders that exist now, each with its file count. */
+    memory: () => Promise<MemoryFolder[]>
   }
   previewConfig: {
     /** The workspace's saved preview config; null when it has none (no browser, only the test flow). */

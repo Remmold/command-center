@@ -58,6 +58,7 @@ import { rateLimitOf, type DigestFeature, type DigestModel3d } from './features/
 import { digestModel3d } from './features/digestModel3d'
 import { workspaceOptions } from '../shared/workspaceLabel'
 import { createDigestWriter, type DigestWriter } from './features/digestWriter'
+import { countMemoryFiles, exposedMemory } from './features/exposedMemory'
 import { coalesce, createLastReplies } from './features/featureActivity'
 import { listTranscripts, scanGit, scanOpenWork, type OpenWorkWorkspace } from './features/openWork'
 import { createOpenWorkSection } from './features/openWorkSection'
@@ -84,7 +85,7 @@ import { model3dSessionEnv } from './model3d/run'
 import type { Model3dService } from './model3d/service'
 import { realPathFrom } from './features/realPath'
 import { createMainChatStore } from './features/mainChatStore'
-import { MAIN_CHAT_PANE_ID, mainChatLaunch, mainChatReply, type JustStarted, type MainChatInfo, type MainChatScope } from '../shared/mainChat'
+import { MAIN_CHAT_PANE_ID, mainChatLaunch, mainChatReply, type JustStarted, type MainChatInfo, type MainChatScope, type MemoryFolder } from '../shared/mainChat'
 import { setScreenFocus } from './sessions/screenFocus'
 import {
   DEFAULT_PROFILE_ID,
@@ -254,11 +255,16 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   )
 
   const mainChatStore = createMainChatStore(userDataPath('main-chat.json'))
+  /** The account chosen in Settings while it still exists, else Default. */
+  const mainChatProfileId = async (): Promise<string> => {
+    const saved = await mainChatStore.get()
+    return saved.profileId && (await profiles.list()).some((p) => p.id === saved.profileId) ? saved.profileId : DEFAULT_PROFILE_ID
+  }
   const mainChatInfo = async (): Promise<MainChatInfo> => {
     const path = mainChatDir()
     await fs.mkdir(path, { recursive: true })
     const saved = await mainChatStore.get()
-    const profileId = saved.profileId && (await profiles.list()).some((p) => p.id === saved.profileId) ? saved.profileId : DEFAULT_PROFILE_ID
+    const profileId = await mainChatProfileId()
     let workspace = (await workspaces.list()).find(isMainChatFolder) ?? (await workspaces.add(path, profileId))
     if (workspace.profileId !== profileId) workspace = (await workspaces.setProfile(workspace.id, profileId)) ?? workspace
     return {
@@ -653,6 +659,15 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
     workChanged()
     return run
   })
+  // Gathered afresh for each launch, permission request, digest write and Settings read, like the main chat's other roots.
+  const memoryFolders = async (): Promise<MemoryFolder[]> => {
+    const [features, known, profileId] = await Promise.all([featureStore.list(), workspaces.list(), mainChatProfileId()])
+    return exposedMemory(
+      { workspaces: listed(known), features, mainChat: { path: mainChatDir(), profileId } },
+      { configDir: async (id) => (await profiles.get(id)).configDir, countFiles: countMemoryFiles }
+    )
+  }
+  ipcMain.handle(IPC.MAIN_CHAT_MEMORY, memoryFolders)
   const model3dDigestFacts = async (): Promise<DigestModel3d> => {
     const [features, known] = await Promise.all([featureStore.list(), workspaces.list()])
     return digestModel3d({
@@ -665,8 +680,8 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   featureDigest = createDigestWriter({
     file: featureDigestFile(),
     places: async () => {
-      const [known, openWorkText, testFlowsFolder, model3dFacts] = await Promise.all([labelled(), openWork(), readTestFlowsFolder(), model3dDigestFacts()])
-      return { workspaces: known.map((w) => ({ label: w.label, path: w.path })), openWork: openWorkText, model3d: model3dFacts, testFlowsFolder }
+      const [known, openWorkText, testFlowsFolder, model3dFacts, memory] = await Promise.all([labelled(), openWork(), readTestFlowsFolder(), model3dDigestFacts(), memoryFolders()])
+      return { workspaces: known.map((w) => ({ label: w.label, path: w.path })), openWork: openWorkText, model3d: model3dFacts, memory, testFlowsFolder }
     },
     features: async (): Promise<DigestFeature[]> => {
       const [features, allWorkspaces, allProfiles, stages] = await Promise.all([featureStore.list(), workspaces.list(), profiles.list(), featureStages?.snapshot() ?? {}])
@@ -792,13 +807,14 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   // Read-only by construction: the process is given read tools only, and the app answers its permission requests itself.
   // Gathered per launch and per request, so a workspace or worktree added after the process started is covered.
   const mainChatScope = async (): Promise<MainChatScope> => {
-    const [features, known, accounts, testFlowsFolder] = await Promise.all([featureStore.list(), workspaces.list(), profiles.list(), readTestFlowsFolder()])
+    const [features, known, accounts, testFlowsFolder, memory] = await Promise.all([featureStore.list(), workspaces.list(), profiles.list(), readTestFlowsFolder(), memoryFolders()])
     return {
       digestFile: featureDigestFile(),
       chatDir: mainChatDir(),
       worktrees: features.map((f) => f.worktreePath),
       workspaces: listed(known).map((w) => w.path),
       testFlowsFolder,
+      memory: memory.map((m) => m.path),
       fenced: [userDataPath(), join(homedir(), '.claude'), profiles.defaultConfigDir(), ...accounts.map((p) => p.configDir)]
     }
   }

@@ -58,7 +58,8 @@ const api: RendererApi = {
     info: () => ipcRenderer.invoke(IPC.MAIN_CHAT_INFO),
     setProfile: (profileId) => ipcRenderer.invoke(IPC.MAIN_CHAT_SET_PROFILE, profileId),
     setClaudeSession: (claudeSessionId) => ipcRenderer.invoke(IPC.MAIN_CHAT_SET_CLAUDE_SESSION, claudeSessionId),
-    reset: (justStarted) => ipcRenderer.invoke(IPC.MAIN_CHAT_RESET, justStarted)
+    reset: (justStarted) => ipcRenderer.invoke(IPC.MAIN_CHAT_RESET, justStarted),
+    memory: () => ipcRenderer.invoke(IPC.MAIN_CHAT_MEMORY)
   },
   features: {
     list: () => ipcRenderer.invoke(IPC.FEATURES_LIST),

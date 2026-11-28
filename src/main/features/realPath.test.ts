@@ -18,7 +18,7 @@ afterEach(async () => {
   await fs.rm(base, { recursive: true, force: true })
 })
 
-const scope = (workspaces: string[], fenced: string[] = []): MainChatScope => ({ digestFile: '', chatDir: '', worktrees: [], workspaces, testFlowsFolder: '', fenced })
+const scope = (workspaces: string[], fenced: string[] = []): MainChatScope => ({ digestFile: '', chatDir: '', worktrees: [], workspaces, testFlowsFolder: '', memory: [], fenced })
 
 describe('the main chat read boundary on a real folder tree', () => {
   const reply = (file: string) => mainChatReply('Read', { file_path: file }, scope([join(base, 'wt')]), realPathFrom(base))

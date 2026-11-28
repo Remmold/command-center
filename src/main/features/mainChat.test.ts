@@ -10,13 +10,15 @@ const DIGEST = `${DATA}\\feature-digest\\feature-digest.md`
 const WORKTREES = ['C:\\wt\\login', 'C:\\wt\\billing']
 const WORKSPACES = ['C:\\projects\\app', 'C:\\projects\\api', 'C:\\wt\\login']
 const TEST_FLOWS = 'C:\\projects\\test-flows'
+const MEMORY = ['C:\\Users\\a\\.claude\\projects\\C--projects-app\\memory', 'C:\\Users\\a\\.claude-work\\projects\\C--projects-api\\memory']
 const SCOPE: MainChatScope = {
   digestFile: DIGEST,
   chatDir: `${DATA}\\main-chat`,
   worktrees: WORKTREES,
   workspaces: WORKSPACES,
   testFlowsFolder: TEST_FLOWS,
-  fenced: [DATA, 'C:\\Users\\a\\.claude']
+  memory: MEMORY,
+  fenced: [DATA, 'C:\\Users\\a\\.claude', 'C:\\Users\\a\\.claude-work']
 }
 
 /** Wording that once made the chat refuse to start a feature. */
@@ -49,10 +51,10 @@ describe('the main chat process arguments', () => {
     expect(launch.cliArgs).toHaveLength(5)
   })
 
-  it('reads the digest folder, every feature worktree, every workspace and the test flows, once each, but not its own folder', () => {
+  it('reads the digest folder, every feature worktree, every workspace, the test flows and the exposed memory folders, once each, but not its own folder', () => {
     const dirs = args.flatMap((a, i) => (a === '--add-dir' ? [args[i + 1]] : []))
-    expect(dirs).toEqual([`${DATA}\\feature-digest`, ...WORKTREES, 'C:\\projects\\app', 'C:\\projects\\api', TEST_FLOWS])
-    expect(mainChatLaunch({ ...SCOPE, worktrees: [...WORKTREES, 'c:\\WT\\login\\'] }).addDirs).toHaveLength(6)
+    expect(dirs).toEqual([`${DATA}\\feature-digest`, ...WORKTREES, 'C:\\projects\\app', 'C:\\projects\\api', TEST_FLOWS, ...MEMORY])
+    expect(mainChatLaunch({ ...SCOPE, worktrees: [...WORKTREES, 'c:\\WT\\login\\'] }).addDirs).toHaveLength(8)
   })
 
   it('leaves out of the added folders a workspace that holds the app data or a Claude folder, so its reads still come to the app', () => {
@@ -102,6 +104,13 @@ describe('the main chat first prompt and instructions', () => {
     expect(lines[0]).toMatch(/by its \.glb path and the 3D view/)
   })
 
+  it("names the exposed memory folders the digest's Memory section lists, and how to read each", () => {
+    const lines = MAIN_CHAT_INSTRUCTIONS.split('\n').filter((l) => /exposed memory/.test(l))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/# Memory section/)
+    expect(lines[0]).toMatch(/read MEMORY\.md first, then the files it links/)
+  })
+
   it('says it has no write or run tool only for a request to edit a file or run a command, with a proposal offered', () => {
     const lines = MAIN_CHAT_INSTRUCTIONS.split('\n').filter((l) => /no tool/.test(l))
     expect(lines).toHaveLength(1)
@@ -131,6 +140,26 @@ describe('an approval request from the main chat', () => {
     expect(await behavior('Glob', { path: 'C:/projects/api', pattern: '**/*.md' })).toBe('allow')
     expect(await behavior('Read', { file_path: 'C:/projects/test-flows/app/login.md' })).toBe('allow')
     expect(await behavior('Read', { file_path: `${DATA}/feature-digest/feature-digest.md` })).toBe('allow')
+  })
+
+  it('allows a read inside an exposed memory folder, under either account', async () => {
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.claude/projects/C--projects-app/memory/MEMORY.md' })).toBe('allow')
+    expect(await behavior('Glob', { path: 'C:/Users/a/.claude-work/projects/C--projects-api/memory', pattern: '*.md' })).toBe('allow')
+  })
+
+  it('refuses the rest of a Claude folder around the memory: credentials, another project, a transcript beside the memory folder', async () => {
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.claude/.credentials.json' })).toBe('deny')
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.claude/projects/C--scratch-probe/memory/MEMORY.md' })).toBe('deny')
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.claude/projects/C--projects-app/0b1c.jsonl' })).toBe('deny')
+    expect(await behavior('Grep', { pattern: 'x', path: 'C:/Users/a/.claude/projects/C--projects-app' })).toBe('deny')
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.claude-work/settings.json' })).toBe('deny')
+  })
+
+  it('names the exposed memory folders when it refuses a read', async () => {
+    expect(await mainChatReply('Read', { file_path: 'C:/secrets/a.txt' }, SCOPE, resolve)).toMatchObject({
+      behavior: 'deny',
+      message: expect.stringContaining('The main chat reads only the feature digest and its folder, the workspaces, the feature worktrees, the test flows and the exposed memory folders.')
+    })
   })
 
   it('refuses the rest of the app data and the Claude folder: profiles, tokens, app list, its own saved state', async () => {

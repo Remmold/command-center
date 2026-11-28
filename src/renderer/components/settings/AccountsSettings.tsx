@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FolderOpen, LogIn, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DEFAULT_PROFILE_ID, type AccountProfile, type VsCodeConfigDir } from '../../../shared/types'
+import type { MemoryFolder } from '../../../shared/mainChat'
 import { profileEnv, removalConfirmText } from '../../../shared/profiles'
 import { loginWorkspace, useProfilesStore } from '../../state/profilesStore'
 import { openShell } from '../../state/sessionNavigation'
@@ -79,9 +80,18 @@ function MainChatAccount() {
   const profiles = useProfilesStore((s) => s.profiles)
   const info = useMainChatStore((s) => s.info)
   const load = useMainChatStore((s) => s.load)
+  const [memory, setMemory] = useState<MemoryFolder[] | null>(null)
   useEffect(() => {
     void load()
   }, [load])
+  const profileId = info?.profileId
+  useEffect(() => {
+    let live = true
+    void window.api.mainChat.memory().then((folders) => live && setMemory(folders))
+    return () => {
+      live = false
+    }
+  }, [profileId])
   if (!info) return null
   return (
     <PageGroup title="Main chat">
@@ -92,6 +102,23 @@ function MainChatAccount() {
         onChange={(profileId) => void chooseMainChatAccount(profileId)}
       />
       <PageNote>The account the main chat runs on, the Default account until chosen. Changing it starts a new main chat conversation: the old one stays in the old account's folder.</PageNote>
+      {memory && memory.length > 0 && (
+        <DrawerList>
+          {memory.map((m) => (
+            <ListItem key={m.path} tooltip={m.path}>
+              <ListRowText primary={m.path} />
+              <ListRowMeta>
+                {m.files} {m.files === 1 ? 'file' : 'files'}
+              </ListRowMeta>
+            </ListItem>
+          ))}
+        </DrawerList>
+      )}
+      <PageNote>
+        {memory && memory.length === 0
+          ? 'No exposed memory folder exists yet. The main chat may read the Claude memory of each workspace, each feature worktree and its own folder, once a session writes some.'
+          : "The exposed memory: the Claude memory folders the main chat may read, one per workspace, feature worktree and its own folder, under each one's account. Nothing else in a Claude folder is readable."}
+      </PageNote>
     </PageGroup>
   )
 }

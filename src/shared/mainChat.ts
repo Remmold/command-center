@@ -23,6 +23,8 @@ export interface MainChatScope {
   /** Every workspace folder the New feature dialog lists. */
   workspaces: readonly string[]
   testFlowsFolder: string
+  /** The exposed memory folders that exist; each lies strictly inside a fenced Claude folder, so only it is let through. */
+  memory: readonly string[]
   /** Never read, even inside a root, unless that root lies strictly inside it: the app's data folder and every account's Claude folder. */
   fenced: readonly string[]
 }
@@ -39,9 +41,9 @@ function unique(paths: readonly string[]): string[] {
   return out
 }
 
-/** The folders the main chat reads: the digest's folder, its own folder, the feature worktrees, the workspaces and the test flows. */
+/** The folders the main chat reads: the digest's folder, its own folder, the feature worktrees, the workspaces, the test flows and the exposed memory. */
 export function mainChatRoots(scope: MainChatScope): string[] {
-  return unique([dirnameOf(scope.digestFile), scope.chatDir, ...scope.worktrees, ...scope.workspaces, scope.testFlowsFolder])
+  return unique([dirnameOf(scope.digestFile), scope.chatDir, ...scope.worktrees, ...scope.workspaces, scope.testFlowsFolder, ...scope.memory])
 }
 
 export interface MainChatLaunch {
@@ -112,7 +114,7 @@ const resolvedAll = async (paths: readonly string[], resolve: PathResolver): Pro
  */
 export async function mainChatReply(toolName: string, input: ToolInput, scope: MainChatScope, resolve: PathResolver): Promise<AllowReply | DenyReply> {
   if (!READ_ONLY_TOOLS.includes(toolName)) return denyReply('The main chat only reads; it has no tool for this. Offer a card instead.')
-  const refused = denyReply('The main chat reads only the feature digest, the workspaces, the feature worktrees and the test flows.')
+  const refused = denyReply('The main chat reads only the feature digest and its folder, the workspaces, the feature worktrees, the test flows and the exposed memory folders.')
   const paths = PATH_FIELDS.flatMap((f) => (typeof input[f] === 'string' ? [input[f] as string] : []))
   const glob = input[GLOB_FIELD[toolName] ?? '']
   if (paths.length === 0 || (typeof glob === 'string' && leavesItsFolder(glob))) return refused
@@ -122,6 +124,12 @@ export async function mainChatReply(toolName: string, input: ToolInput, scope: M
     if (where === null || !roots.some((r) => inside(where, r) && !fencedOff(where, r, fenced))) return refused
   }
   return allowReply(input)
+}
+
+/** One exposed memory folder that exists, with the number of files in and below it. */
+export interface MemoryFolder {
+  path: string
+  files: number
 }
 
 /** What the renderer needs to host the main chat. */

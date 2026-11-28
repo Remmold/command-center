@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { FeatureServerView } from '../../shared/featureServers'
 import { serversNote } from '../../shared/featureServers'
 import type { FeatureStageView } from '../../shared/featureStage'
+import type { MemoryFolder } from '../../shared/mainChat'
 import { lastResultNote } from '../../shared/testSteps'
 import type { ProfileUsage, SessionStatus } from '../../shared/types'
 
@@ -123,13 +124,28 @@ export interface DigestModel3d {
   models: readonly DigestModel3dModel[]
 }
 
-/** What the digest says besides the features: the workspaces, the work in them no feature tracks, the 3D jobs and models, and where test flows are kept. */
+/** What the digest says besides the features: the workspaces, the work in them no feature tracks, the 3D jobs and models, the exposed memory and where test flows are kept. */
 export interface DigestPlaces {
   workspaces?: readonly DigestWorkspace[]
   /** The Open work section as written, or the line saying its scan failed. */
   openWork?: string
   model3d?: DigestModel3d
+  /** The exposed memory folders that exist. */
+  memory?: readonly MemoryFolder[]
   testFlowsFolder?: string
+}
+
+function memorySection(memory: readonly MemoryFolder[]): string[] {
+  const lines = [
+    '# Memory',
+    '',
+    "The exposed memory: the Claude memory folders of the workspaces, the feature worktrees and your own folder, each with its file count. You may read them: in each, read MEMORY.md first, then the files it links.",
+    ''
+  ]
+  if (memory.length === 0) lines.push('No exposed memory folder exists yet.')
+  for (const m of memory) lines.push(`- ${m.path} (${m.files} ${m.files === 1 ? 'file' : 'files'})`)
+  lines.push('')
+  return lines
 }
 
 function model3dSection({ jobs, models }: DigestModel3d): string[] {
@@ -179,6 +195,7 @@ export function digestBody(features: readonly DigestFeature[], places: DigestPla
   lines.push('')
   if (places.openWork) lines.push(places.openWork.trimEnd(), '')
   if (places.model3d) lines.push(...model3dSection(places.model3d))
+  if (places.memory) lines.push(...memorySection(places.memory))
   if (places.testFlowsFolder) lines.push('# Test flows', '', `Manual test-flow documents, one per feature, are kept in ${places.testFlowsFolder}. You may read them.`, '')
   return lines.join('\n')
 }
