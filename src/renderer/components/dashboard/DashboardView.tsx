@@ -13,6 +13,7 @@ import { openInDrawer } from '../../state/sessionNavigation'
 import { useChatDrawerStore } from '../../state/chatDrawer'
 import type { HostedRow, SessionRow } from '../../state/sessionList'
 import { useDashboard } from '../../state/useDashboard'
+import { stepsLine } from '../../state/yourTurn'
 import type { UsageEntry } from '../../state/usageModel'
 import { UsageMeters } from '../AccountUsage'
 import { useViewStore } from '../../state/viewStore'
@@ -57,7 +58,7 @@ export function DashboardView() {
             <Panel title="Needs you" count={dash.needsYou.length} empty="Nobody is waiting on you" boxed>
               <ul>
                 {dash.needsYou.map((row) => (
-                  <NeedsYouRow key={row.key} row={row} now={now} account={dash.accountTags[row.key]} selected={row.paneId === drawerPane} />
+                  <NeedsYouRow key={row.key} row={row} now={now} account={dash.accountTags[row.key]} steps={dash.steps[row.key]} selected={row.paneId === drawerPane} />
                 ))}
               </ul>
             </Panel>
@@ -102,7 +103,7 @@ function WorktreeTag({ row }: { row: SessionRow }) {
   return row.workspace.worktreeTag ? <Badge>{row.workspace.worktreeTag}</Badge> : null
 }
 
-function NeedsYouRow({ row, now, account, selected }: { row: HostedRow; now: number; account?: string; selected: boolean }) {
+function NeedsYouRow({ row, now, account, steps, selected }: { row: HostedRow; now: number; account?: string; steps?: readonly string[]; selected: boolean }) {
   const waited = elapsed(row.statusSince, now)
   const approvals =
     row.status === 'needs-approval' ? (
@@ -111,10 +112,10 @@ function NeedsYouRow({ row, now, account, selected }: { row: HostedRow; now: num
       </IconButton>
     ) : undefined
   return (
-    <ListRow onClick={() => openInDrawer(row.paneId)} active={selected} tooltip={`${row.title} · ${row.repoName} · ${STATUS_LABEL[row.status]}`} actions={approvals}>
+    <ListRow onClick={() => openInDrawer(row.paneId)} active={selected} tooltip={[`${row.title} · ${row.repoName} · ${STATUS_LABEL[row.status]}`, ...(steps ?? []).map((s, i) => `${i + 1}. ${s}`)].join('\n')} actions={approvals}>
       <RepoIcon repoGroupKey={row.workspace.repoGroupKey} repoName={row.workspace.repoName} size="sm" />
       <WorktreeTag row={row} />
-      <ListRowText primary={row.title} secondary={row.repoName} />
+      <ListRowText primary={row.title} secondary={steps ? `${row.repoName} · ${stepsLine(steps)}` : row.repoName} />
       <AccountTag label={account} />
       <StatusTag status={row.status} />
       <ListRowMeta>{waited ? `waiting ${waited}` : 'just now'}</ListRowMeta>
@@ -122,7 +123,8 @@ function NeedsYouRow({ row, now, account, selected }: { row: HostedRow; now: num
   )
 }
 
-function snippetOf({ row, snippet }: LiveCard): string {
+function snippetOf({ row, snippet, steps }: LiveCard): string {
+  if (steps.length > 0) return stepsLine(steps)
   if (snippet) return snippet
   return row.kind === 'observed' ? `in VS Code · ${OBSERVED_STATUS_LABEL[row.status].toLowerCase()}` : 'No reply yet'
 }
