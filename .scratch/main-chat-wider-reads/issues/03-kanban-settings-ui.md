@@ -7,6 +7,13 @@
 **Status:** ready-for-agent
 
 - [ ] **Settings, Main chat section** (spec, word for word): "the kanban project list with add (URL plus a workspace choice) and remove; per project its last fetch time, card count and last error; a Refresh button; a one-line note that the app reads GitLab only through glab, read-only, and how to log in (`glab auth login --hostname <host>` with a read_api personal access token)."
+- [ ] **Error reasons** (conductor amendment, 2026-11-28, from the Settings choice Andreas approved: "last error (glab missing, not logged in, offline)"): ticket 02 records the scope refusal for every failed token check. Narrow it so each reason reads as what happened:
+  - glab can't be started (not found) → "glab is not installed or not on PATH; install it with winget install GLab.GLab, then log in with a read_api token."
+  - a glab call times out (60 seconds) → "glab did not answer within 60 seconds (offline?)."
+  - any other glab failure (non-zero exit, unreadable output) → "glab failed: <first line of its error output>".
+  - The token check answered and showed a write scope, or no scopes, or GitLab refused the check (not logged in, OAuth token) → the spec's refusal, unchanged: "glab's token for <host> can write or can't be checked; log glab in with a personal access token that has only the read_api scope."
+  - In every case nothing is fetched and the cards are kept. Unit tests in the kanban refresh seam for each reason.
+- [ ] Tick ticket 02's two IPC criteria (Kanban settings, Refresh schedule) once this ticket's UI scenario runs them, and set 02 to `resolved` with a progress line.
 - [ ] A project whose workspace no longer exists stays in the list and shows "workspace removed".
 - [ ] Removing a project deletes its snapshot file (02's behaviour, reached from the UI).
 - [ ] A Refresh press during a running refresh waits for it and starts no second run; the button shows that a refresh is running.
