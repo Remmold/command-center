@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** in-progress
+**Status:** built — Settings, Main chat: a person must look that the exposed memory folders show with their file counts
 
 - [x] **Exposed memory set** (spec, word for word): "For each workspace the New feature dialog lists, and for each started feature's worktree, the folder is `<that workspace's account config folder>/projects/<sanitized folder path>/memory`, using the existing transcripts-folder naming (every non-alphanumeric character becomes `-`). A feature's worktree uses the account of the workspace the feature was started in. The main chat's own folder is `<main chat's account config folder>/projects/<sanitized main-chat folder>/memory`. Folders that don't exist are left out."
 - [x] **Path check:** the memory folders join the main chat's roots, gathered fresh per launch and per permission request like the others. Each memory folder is passed as an added directory when it exists. The existing fence rule is unchanged: a root strictly inside a fence is let through, and everything else in the fence stays refused.

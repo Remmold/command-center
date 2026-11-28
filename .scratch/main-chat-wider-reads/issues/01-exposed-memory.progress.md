@@ -1,3 +1,3 @@
-- Done: memory roots in scope/launch/reply + refusal text, exposedMemory module (+tests), digest # Memory section, role line, Settings Main chat list, IPC mainChat:memory; quick tier + build green; real-data check matched 11 folders.
-- Next: pnpm e2e e2e/featureCockpit.spec.ts, then commit, then self code review since 43645e5.
-- Open reds: none.
+- Done: built and committed (4a63795); review fix splits the path set from the file counts so a permission request no longer walks every memory file; quick, build, featureCockpit + accounts UI specs green; real data matched 11 folders.
+- Next: Andreas looks at Settings > Accounts > Main chat (memory list with counts); then 01 can be resolved.
+- Open reds: none (no run went red).

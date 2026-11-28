@@ -12,17 +12,10 @@ export interface ExposedMemoryFacts {
   mainChat: { path: string; profileId: string }
 }
 
-export interface ExposedMemoryDeps {
-  configDir: (profileId: string) => Promise<string>
-  /** Null when the folder does not exist. */
-  countFiles: (folder: string) => Promise<number | null>
-}
+type ConfigDirOf = (profileId: string) => Promise<string>
 
-/**
- * The exposed memory: each listed workspace's memory folder, each started feature's worktree's under the account of the
- * workspace it was started in, and the main chat's own, in that order. Folders that do not exist are left out.
- */
-export async function exposedMemory(facts: ExposedMemoryFacts, deps: ExposedMemoryDeps): Promise<MemoryFolder[]> {
+/** Every candidate folder, existing or not: each listed workspace's, each started feature's worktree's under the account of the workspace it was started in, and the main chat's own, in that order. */
+async function candidates(facts: ExposedMemoryFacts, configDir: ConfigDirOf): Promise<string[]> {
   const profileOf = (id: string | undefined): string | undefined => facts.workspaces.find((w) => w.id === id)?.profileId
   const places = [
     ...facts.workspaces.map((w) => ({ cwd: w.path, profileId: w.profileId })),
@@ -31,9 +24,22 @@ export async function exposedMemory(facts: ExposedMemoryFacts, deps: ExposedMemo
   ]
   const folders: string[] = []
   for (const p of places) {
-    const folder = memoryDir(await deps.configDir(p.profileId), p.cwd)
+    const folder = memoryDir(await configDir(p.profileId), p.cwd)
     if (!folders.some((f) => pathKey(f) === pathKey(folder))) folders.push(folder)
   }
+  return folders
+}
+
+/** The exposed memory folders that exist, without counting their files: what the main chat's path check needs on every request. */
+export async function exposedMemoryPaths(facts: ExposedMemoryFacts, deps: { configDir: ConfigDirOf; isFolder: (path: string) => Promise<boolean> }): Promise<string[]> {
+  const folders = await candidates(facts, deps.configDir)
+  const present = await Promise.all(folders.map(deps.isFolder))
+  return folders.filter((_, i) => present[i])
+}
+
+/** The exposed memory folders that exist, each with its file count, for the digest and Settings. */
+export async function exposedMemory(facts: ExposedMemoryFacts, deps: { configDir: ConfigDirOf; countFiles: (folder: string) => Promise<number | null> }): Promise<MemoryFolder[]> {
+  const folders = await candidates(facts, deps.configDir)
   const counts = await Promise.all(folders.map(deps.countFiles))
   return folders.flatMap((path, i) => {
     const files = counts[i]

@@ -58,7 +58,7 @@ import { rateLimitOf, type DigestFeature, type DigestModel3d } from './features/
 import { digestModel3d } from './features/digestModel3d'
 import { workspaceOptions } from '../shared/workspaceLabel'
 import { createDigestWriter, type DigestWriter } from './features/digestWriter'
-import { countMemoryFiles, exposedMemory } from './features/exposedMemory'
+import { countMemoryFiles, exposedMemory, exposedMemoryPaths, type ExposedMemoryFacts } from './features/exposedMemory'
 import { coalesce, createLastReplies } from './features/featureActivity'
 import { listTranscripts, scanGit, scanOpenWork, type OpenWorkWorkspace } from './features/openWork'
 import { createOpenWorkSection } from './features/openWorkSection'
@@ -660,13 +660,12 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
     return run
   })
   // Gathered afresh for each launch, permission request, digest write and Settings read, like the main chat's other roots.
-  const memoryFolders = async (): Promise<MemoryFolder[]> => {
+  const memoryFacts = async (): Promise<ExposedMemoryFacts> => {
     const [features, known, profileId] = await Promise.all([featureStore.list(), workspaces.list(), mainChatProfileId()])
-    return exposedMemory(
-      { workspaces: listed(known), features, mainChat: { path: mainChatDir(), profileId } },
-      { configDir: async (id) => (await profiles.get(id)).configDir, countFiles: countMemoryFiles }
-    )
+    return { workspaces: listed(known), features, mainChat: { path: mainChatDir(), profileId } }
   }
+  const configDirOf = async (profileId: string): Promise<string> => (await profiles.get(profileId)).configDir
+  const memoryFolders = async (): Promise<MemoryFolder[]> => exposedMemory(await memoryFacts(), { configDir: configDirOf, countFiles: countMemoryFiles })
   ipcMain.handle(IPC.MAIN_CHAT_MEMORY, memoryFolders)
   const model3dDigestFacts = async (): Promise<DigestModel3d> => {
     const [features, known] = await Promise.all([featureStore.list(), workspaces.list()])
@@ -804,21 +803,27 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
     const started = claudeManager.start({ ...options, promptSuggestions, profileEnv, profileId, teleported })
     return started.ok ? { ...started, profileId: claudeManager.profileOf(options.paneId) } : started
   })
+  const isFolder = (path: string): Promise<boolean> => fs.stat(path).then((s) => s.isDirectory(), () => false)
   // Read-only by construction: the process is given read tools only, and the app answers its permission requests itself.
   // Gathered per launch and per request, so a workspace or worktree added after the process started is covered.
   const mainChatScope = async (): Promise<MainChatScope> => {
-    const [features, known, accounts, testFlowsFolder, memory] = await Promise.all([featureStore.list(), workspaces.list(), profiles.list(), readTestFlowsFolder(), memoryFolders()])
+    const [features, known, accounts, testFlowsFolder, memory] = await Promise.all([
+      featureStore.list(),
+      workspaces.list(),
+      profiles.list(),
+      readTestFlowsFolder(),
+      memoryFacts().then((facts) => exposedMemoryPaths(facts, { configDir: configDirOf, isFolder }))
+    ])
     return {
       digestFile: featureDigestFile(),
       chatDir: mainChatDir(),
       worktrees: features.map((f) => f.worktreePath),
       workspaces: listed(known).map((w) => w.path),
       testFlowsFolder,
-      memory: memory.map((m) => m.path),
+      memory,
       fenced: [userDataPath(), join(homedir(), '.claude'), profiles.defaultConfigDir(), ...accounts.map((p) => p.configDir)]
     }
   }
-  const isFolder = (path: string): Promise<boolean> => fs.stat(path).then((s) => s.isDirectory(), () => false)
   const startMainChat = async (options: ClaudeStartOptions) => {
     const info = await mainChatInfo()
     const { env } = await profiles.prepareSession(info.profileId)

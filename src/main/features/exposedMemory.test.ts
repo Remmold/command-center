@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { countMemoryFiles, exposedMemory, type ExposedMemoryFacts } from './exposedMemory'
+import { countMemoryFiles, exposedMemory, exposedMemoryPaths, type ExposedMemoryFacts } from './exposedMemory'
 
 const PERSONAL = 'C:\\Users\\a\\.claude'
 const WORK = 'C:\\Users\\a\\.claude-work'
@@ -52,6 +52,8 @@ describe('the exposed memory set', () => {
   it('leaves out a folder that does not exist', async () => {
     const set = await exposedMemory(FACTS, { configDir, countFiles: async (p) => (p === memoryOf(PERSONAL, 'C--darkfall64') ? 3 : null) })
     expect(set).toEqual([{ path: memoryOf(PERSONAL, 'C--darkfall64'), files: 3 }])
+    const paths = await exposedMemoryPaths(FACTS, { configDir, isFolder: async (p) => p === memoryOf(WORK, 'C--projects-work-continuum') })
+    expect(paths).toEqual([memoryOf(WORK, 'C--projects-work-continuum')])
   })
 })
 
