@@ -130,7 +130,7 @@ The git worktree and branch made for one feature, so two features of one repo ca
 _Avoid_: Sandbox, checkout
 
 **Main chat**:
-The one permanent hosted session pinned at the top of Work: Andreas's orchestrator for planning work across every workspace. It reads the digest, every workspace, every feature worktree and the test flows, and acts only through cards it writes, such as a **feature proposal**, which the app carries out when Andreas clicks. Its tools only read. After a successful Go, and on Reset, it starts a new conversation in the same place; a fresh chat after a Go names the feature just started.
+The one permanent hosted session pinned at the top of Work: Andreas's orchestrator for planning work across every workspace. It reads the digest, every workspace, every feature worktree, the test flows, the **exposed memory** and the **kanban snapshot**, and acts only through cards it writes, such as a **feature proposal**, which the app carries out when Andreas clicks. Its tools only read. After a successful Go, and on Reset, it starts a new conversation in the same place; a fresh chat after a Go names the feature just started.
 _Avoid_: Conductor, assistant, master session
 
 **Reset (main chat)**:
@@ -158,8 +158,20 @@ The agreed plan (goal, scope, out of scope, open questions, first steps) of a fe
 _Avoid_: Plan file, handoff
 
 **Feature digest**:
-The file the app keeps up to date for the main chat: each feature with its stage, tickets done out of total, state (running, waiting on approval or idle), the start of its last reply, test result and server state, then the workspaces with their folders, which it can read and propose a feature in, the open work no feature tracks, and the test-flows folder.
+The file the app keeps up to date for the main chat: each feature with its stage, tickets done out of total, state (running, waiting on approval or idle), the start of its last reply, test result and server state, then the workspaces with their folders, which it can read and propose a feature in, the open work no feature tracks, the test-flows folder, the exposed memory folders and the kanban snapshot's files.
 _Avoid_: Status report, summary file
+
+**Exposed memory**:
+The Claude memory folders the main chat may read: its own, plus each workspace's and each started feature's worktree's, under that workspace's account. The set is fixed, not chosen per folder, and Settings lists it.
+_Avoid_: Shared memory, memory access
+
+**Kanban snapshot**:
+The app's read-only copy of the GitLab projects listed in Settings, one file per project, each card with its column, labels, assignees, parent card, linked merge requests and description. The app refreshes it through glab; the main chat only reads it and names when it was fetched.
+_Avoid_: Board sync, GitLab feed, live board
+
+**Kanban project**:
+A GitLab project listed in Settings for the kanban snapshot, tied to one workspace. It need not be the workspace's own repo: darkfall64's cards live in a separate board project.
+_Avoid_: Board source, GitLab repo
 
 **Feature stage**:
 Where a feature stands, read from its files: Grilling, Spec, Tickets, Building, Testing, Completed.
