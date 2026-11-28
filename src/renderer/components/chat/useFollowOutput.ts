@@ -26,31 +26,44 @@ export function useFollowOutput(
   // Where the app itself last put the box, as the browser clamped it.
   const ownTop = useRef<number | undefined>(undefined)
 
+  // While following, the browser's scroll anchoring only fights the pin: a lazily rendered message
+  // above the viewport settling below its estimated height pulls the box up, which reads as the reader
+  // leaving the bottom. A reader scrolled up keeps it, so their place holds while messages settle.
+  const setFollowing = useCallback(
+    (value: boolean) => {
+      following.current = value
+      const el = scrollRef.current
+      if (el) el.style.overflowAnchor = value ? 'none' : ''
+    },
+    [scrollRef]
+  )
+
   const toBottom = useCallback(() => {
     const el = scrollRef.current
-    following.current = true
+    setFollowing(true)
     if (!el) return
     el.scrollTop = el.scrollHeight
     ownTop.current = el.scrollTop
-  }, [scrollRef])
+  }, [scrollRef, setFollowing])
 
   // The reader's own move wins over the next re-pin, which would otherwise land before its scroll event.
   const leave = useCallback(() => {
-    following.current = false
+    setFollowing(false)
     ownTop.current = undefined
-  }, [])
+  }, [setFollowing])
 
   useEffect(() => {
     const el = scrollRef.current
     const content = contentRef.current
     if (!el || !content) return
     let previousTop = el.scrollTop
+    setFollowing(following.current)
     // Lazily rendered messages only have an estimated height; render them all once so the saved place is exact.
     if (pending.current) content.dataset.restoring = ''
     const onScroll = (): void => {
       // A hidden pane reports zero sizes; its last real position still counts.
       if (el.clientHeight === 0 || pending.current) return
-      following.current = followsAfterScroll({ following: following.current, previousTop, box: el, ownTop: ownTop.current })
+      setFollowing(followsAfterScroll({ following: following.current, previousTop, box: el, ownTop: ownTop.current }))
       ownTop.current = undefined
       previousTop = el.scrollTop
       scrolledRef.current?.({ top: el.scrollTop, following: following.current })
@@ -92,7 +105,7 @@ export function useFollowOutput(
       el.removeEventListener('pointerdown', onPointer)
       observer.disconnect()
     }
-  }, [scrollRef, contentRef, leave])
+  }, [scrollRef, contentRef, leave, setFollowing])
 
   return { toBottom, leave }
 }

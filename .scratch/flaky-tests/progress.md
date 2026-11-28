@@ -1,1 +1,2 @@
 - 02 resolved: the housekeeping test was removed with the retired features in ef64962, so the timeout cannot recur
+- 01 in-progress: scroll anchoring stopped the follow; anchoring is off while following — see commit
