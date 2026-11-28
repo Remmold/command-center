@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mainChatReply, type MainChatScope } from '../../shared/mainChat'
+import { mainChatLaunch, mainChatReply, type MainChatScope } from '../../shared/mainChat'
 import { realPathFrom } from './realPath'
 
 let base: string
@@ -29,6 +29,20 @@ describe('the main chat read boundary on a real folder tree', () => {
     expect((await fenced(join(base, 'secrets', 'a.txt'))).behavior).toBe('deny')
     expect((await fenced(join(base, 'SECRETS', 'A.txt'))).behavior).toBe('deny')
     expect((await fenced(join(base, 'wt', 'link', 'a.txt'))).behavior).toBe('deny')
+  })
+
+  it('refuses a junction inside an exposed memory folder that leads to the rest of the fenced Claude folder', async () => {
+    const claude = join(base, '.claude')
+    const memory = join(claude, 'projects', 'C--app', 'memory')
+    await fs.mkdir(memory, { recursive: true })
+    await fs.writeFile(join(memory, 'MEMORY.md'), 'x')
+    await fs.writeFile(join(claude, '.credentials.json'), 'x')
+    await fs.symlink(claude, join(memory, 'up'), 'junction')
+    const memoryScope: MainChatScope = { ...scope([], [claude]), memory: [memory] }
+    const read = (file: string) => mainChatReply('Read', { file_path: file }, memoryScope, realPathFrom(base))
+    expect((await read(join(memory, 'MEMORY.md'))).behavior).toBe('allow')
+    expect((await read(join(memory, 'up', '.credentials.json'))).behavior).toBe('deny')
+    expect(mainChatLaunch(memoryScope).addDirs).not.toContain(memory)
   })
 
   it('allows a file inside the root, however its case is written', async () => {

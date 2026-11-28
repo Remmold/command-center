@@ -39,6 +39,20 @@ describe('the kanban settings', () => {
     expect(await settings.list()).toHaveLength(1)
   })
 
+  it('store the project as https://host/path, so no query, fragment, board path or line break is kept', async () => {
+    const settings = createKanbanSettings(file)
+    const added = await settings.add('HTTPS://Git.ToxicRainStudios.com/junior/kanban-board.git/-/boards/3?x=1%0Aevil#top', 'w1')
+    expect(added).toEqual({ ok: true, project: { url: URL_, workspaceId: 'w1' } })
+    expect(await createKanbanSettings(file).list()).toEqual([{ url: URL_, workspaceId: 'w1' }])
+  })
+
+  it('refuse a project for a workspace that is not listed, and keep nothing', async () => {
+    const settings = createKanbanSettings(file, async (id) => id === 'w1')
+    expect(await settings.add(URL_, 'gone')).toEqual({ ok: false, error: 'Choose a workspace for the project.' })
+    expect(await createKanbanSettings(file).list()).toEqual([])
+    expect(await settings.add(URL_, 'w1')).toMatchObject({ ok: true })
+  })
+
   it('read a damaged file as an empty list', async () => {
     writeFileSync(file, '{ not json')
     expect(await createKanbanSettings(file).list()).toEqual([])

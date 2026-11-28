@@ -23,9 +23,9 @@ export interface MainChatScope {
   /** Every workspace folder the New feature dialog lists. */
   workspaces: readonly string[]
   testFlowsFolder: string
-  /** The exposed memory folders that exist; each lies strictly inside a fenced Claude folder, so only it is let through. */
+  /** The exposed memory folders that exist; each lies strictly inside a fenced Claude folder, so only it is let through, and never as an added directory. */
   memory: readonly string[]
-  /** Never read, even inside a root, unless that root lies strictly inside it: the app's data folder and every account's Claude folder. */
+  /** Never read, even inside a root, unless that root lies strictly inside it: the app's data folder, every account's Claude folder and glab's login folders. */
   fenced: readonly string[]
 }
 
@@ -55,11 +55,13 @@ export interface MainChatLaunch {
 
 /**
  * What the main chat's process starts with: every root but its own folder as an added directory, read tools only, and its
- * role and action rules appended to its system prompt (so a resumed chat has them too). A root that holds a fenced folder is
- * left out of the added directories, so each read there still comes to the app's check.
+ * role and action rules appended to its system prompt (so a resumed chat has them too). A root that holds a fenced folder or
+ * lies inside one (an exposed memory folder) is left out of the added directories, so each read there still comes to the
+ * app's check, which resolves links: the CLI would follow a junction planted there into the rest of the fenced folder.
  */
 export function mainChatLaunch(scope: MainChatScope): MainChatLaunch {
-  const addDirs = mainChatRoots(scope).filter((r) => pathKey(r) !== pathKey(scope.chatDir) && !fencedOff(r, r, scope.fenced))
+  const touchesFence = (r: string): boolean => scope.fenced.some((f) => inside(r, f) || inside(f, r))
+  const addDirs = mainChatRoots(scope).filter((r) => pathKey(r) !== pathKey(scope.chatDir) && !touchesFence(r))
   return {
     addDirs,
     cliArgs: [

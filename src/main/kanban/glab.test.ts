@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createGlabRunner, graphqlArgs, tokenCheckArgs } from './glab'
+import { createGlabRunner, glabConfigDirs, graphqlArgs, tokenCheckArgs } from './glab'
 import { BOARD_QUERY, CLOSED_CARDS_QUERY, OPEN_CARDS_QUERY } from './queries'
 
 let dir: string
@@ -59,6 +59,12 @@ describe('the glab runner', () => {
     expect(result).toEqual({ ok: true, stdout: JSON.stringify(args) })
   })
 
+  it('turns glab’s own update check off in its environment, even when the user turned it on', async () => {
+    const script = join(dir, 'env-glab.mjs')
+    writeFileSync(script, 'process.stdout.write(String(process.env.GLAB_CHECK_UPDATE))\n')
+    expect(await createGlabRunner({ ...process.env, CC_GLAB_BIN: script, GLAB_CHECK_UPDATE: 'true' })(['api'])).toEqual({ ok: true, stdout: 'false' })
+  })
+
   it('reports the first line of glab’s error output when it fails', async () => {
     const script = join(dir, 'fail-glab.mjs')
     writeFileSync(script, "process.stderr.write('\\nERROR: could not resolve host\\nmore\\n'); process.exit(1)\n")
@@ -76,5 +82,13 @@ describe('the glab runner', () => {
   it('says glab is missing when it is not on PATH', async () => {
     const result = await createGlabRunner({ PATH: dir, Path: dir })(['api'])
     expect(result).toMatchObject({ ok: false, failure: 'missing' })
+  })
+})
+
+describe('the folders glab keeps its login in', () => {
+  it('are the legacy ~/.config/glab-cli and %LOCALAPPDATA%/glab-cli, plus GLAB_CONFIG_DIR when set', () => {
+    const env = { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }
+    expect(glabConfigDirs(env, 'C:\\Users\\a')).toEqual(['C:\\Users\\a\\.config\\glab-cli', 'C:\\Users\\a\\AppData\\Local\\glab-cli'])
+    expect(glabConfigDirs({ ...env, GLAB_CONFIG_DIR: 'D:\\glab' }, 'C:\\Users\\a')).toEqual(['D:\\glab', 'C:\\Users\\a\\.config\\glab-cli', 'C:\\Users\\a\\AppData\\Local\\glab-cli'])
   })
 })

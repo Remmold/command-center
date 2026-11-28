@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { claudeArgs } from '../claude/args'
+import { glabConfigDirs } from '../kanban/glab'
 import { proposalSegments } from '../../shared/featureProposal'
 import { MAIN_CHAT_INSTRUCTIONS } from '../../shared/mainChatActions'
 import { MAIN_CHAT_PANE_ID, READ_ONLY_TOOLS, mainChatFirstPrompt, mainChatLaunch, mainChatReply, type MainChatScope, type PathResolver } from '../../shared/mainChat'
@@ -51,10 +52,16 @@ describe('the main chat process arguments', () => {
     expect(launch.cliArgs).toHaveLength(5)
   })
 
-  it('reads the digest folder, every feature worktree, every workspace, the test flows and the exposed memory folders, once each, but not its own folder', () => {
+  it('adds every feature worktree, every workspace and the test flows, once each, but not its own folder', () => {
     const dirs = args.flatMap((a, i) => (a === '--add-dir' ? [args[i + 1]] : []))
-    expect(dirs).toEqual([`${DATA}\\feature-digest`, ...WORKTREES, 'C:\\projects\\app', 'C:\\projects\\api', TEST_FLOWS, ...MEMORY])
-    expect(mainChatLaunch({ ...SCOPE, worktrees: [...WORKTREES, 'c:\\WT\\login\\'] }).addDirs).toHaveLength(8)
+    expect(dirs).toEqual([...WORKTREES, 'C:\\projects\\app', 'C:\\projects\\api', TEST_FLOWS])
+    expect(mainChatLaunch({ ...SCOPE, worktrees: [...WORKTREES, 'c:\\WT\\login\\'] }).addDirs).toHaveLength(5)
+  })
+
+  it('leaves the exposed memory folders, the digest folder and any other root inside a fenced folder out of the added folders, so each read there comes to the app', () => {
+    for (const m of MEMORY) expect(launch.addDirs).not.toContain(m)
+    expect(launch.addDirs).not.toContain(`${DATA}\\feature-digest`)
+    expect(mainChatLaunch({ ...SCOPE, workspaces: ['C:\\Users\\a\\.claude\\plugins'] }).addDirs).not.toContain('C:\\Users\\a\\.claude\\plugins')
   })
 
   it('leaves out of the added folders a workspace that holds the app data or a Claude folder, so its reads still come to the app', () => {
@@ -189,6 +196,14 @@ describe('an approval request from the main chat', () => {
     expect(await behavior('Read', { file_path: 'C:/Users/a/.claude/.credentials.json' }, home)).toBe('deny')
     expect(await behavior('Read', { file_path: `${DATA}/profiles.json` }, home)).toBe('deny')
     expect(await behavior('Grep', { pattern: 'x', path: 'C:/Users/a' }, home)).toBe('deny')
+  })
+
+  it("keeps glab's login folders fenced, even with the home folder as a workspace", async () => {
+    const fenced = [...SCOPE.fenced, ...glabConfigDirs({ LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'C:\\Users\\a')]
+    const home: MainChatScope = { ...SCOPE, workspaces: ['C:/Users/a'], fenced }
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.config/glab-cli/config.yml' }, home)).toBe('deny')
+    expect(await behavior('Read', { file_path: 'C:/Users/a/AppData/Local/glab-cli/config.yml' }, home)).toBe('deny')
+    expect(await behavior('Read', { file_path: 'C:/Users/a/.config/other/x.md' }, home)).toBe('allow')
   })
 
   it('covers a workspace added after the process started, since the scope is read for each request', async () => {

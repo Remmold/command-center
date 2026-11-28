@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -329,6 +329,38 @@ describe('a kanban refresh', () => {
     projects.length = 0
     await s.forget(URL_)
     expect(existsSync(join(folder, FILE))).toBe(false)
+  })
+
+  it('keeps no file of a project removed just after its last listed check, before its snapshot is written', async () => {
+    const projects: KanbanProject[] = [{ url: URL_, workspaceId: 'w1' }]
+    let asked = 0
+    const s = createKanbanService({
+      folder,
+      projects: async () => {
+        const now = [...projects]
+        if (++asked === 3) projects.length = 0
+        return now
+      },
+      workspaceLabel: async () => 'darkfall64',
+      run: fakeGlab().run,
+      now: () => NOW
+    })
+    const state = await s.refresh()
+    expect(state.projects).toEqual([])
+    expect(readdirSync(folder)).toEqual([])
+  })
+
+  it('goes on to the next project when one project’s file cannot be written', async () => {
+    const other = 'https://git.toxicrainstudios.com/junior/other'
+    mkdirSync(join(folder, `${FILE}.tmp`), { recursive: true })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const state = await service(fakeGlab().run, [
+      { url: URL_, workspaceId: 'w1' },
+      { url: other, workspaceId: 'w1' }
+    ]).refresh()
+    errors.mockRestore()
+    expect(state.projects.find((p) => p.url === other)).toMatchObject({ cards: 1, lastError: null })
+    expect(existsSync(join(folder, 'git-toxicrainstudios-com-junior-other.md'))).toBe(true)
   })
 
   it('at a refresh, deletes a snapshot file no listed project owns', async () => {

@@ -58,14 +58,14 @@ import { rateLimitOf, type DigestFeature, type DigestModel3d } from './features/
 import { digestModel3d } from './features/digestModel3d'
 import { workspaceOptions } from '../shared/workspaceLabel'
 import { createDigestWriter, type DigestWriter } from './features/digestWriter'
-import { countMemoryFiles, exposedMemory, exposedMemoryPaths, type ExposedMemoryFacts } from './features/exposedMemory'
+import { cachedMemoryCounter, countMemoryFiles, exposedMemory, exposedMemoryPaths, type ExposedMemoryFacts } from './features/exposedMemory'
 import { coalesce, createLastReplies } from './features/featureActivity'
 import { listTranscripts, scanGit, scanOpenWork, type OpenWorkWorkspace } from './features/openWork'
 import { createOpenWorkSection } from './features/openWorkSection'
 import { readTestFlowsFolder } from './testFlow/settings'
 import { createKanbanSettings } from './kanban/settings'
 import { createKanbanService } from './kanban/service'
-import { createGlabRunner } from './kanban/glab'
+import { createGlabRunner, glabConfigDirs } from './kanban/glab'
 import type { KanbanAddResult, KanbanState } from '../shared/kanban'
 import { createFeature, discardFeature, preflightFeature, writeNewFile, type CreateDeps } from './features/create'
 import type { FeatureRecord, NewFeatureRequest, PreflightRequest, PreflightResult } from '../shared/features'
@@ -104,7 +104,8 @@ import {
   type SessionInitEnvelope,
   type SessionRename,
   type RenameResult,
-  type CreateTerminalRequest
+  type CreateTerminalRequest,
+  type AccountProfile
 } from '../shared/types'
 import type { RepoIdentityService } from './repoIdentity/service'
 import type { StartWithWindowsControl } from './tray/startWithWindows'
@@ -260,9 +261,9 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
 
   const mainChatStore = createMainChatStore(userDataPath('main-chat.json'))
   /** The account chosen in Settings while it still exists, else Default. */
-  const mainChatProfileId = async (): Promise<string> => {
+  const mainChatProfileId = async (accounts?: readonly AccountProfile[]): Promise<string> => {
     const saved = await mainChatStore.get()
-    return saved.profileId && (await profiles.list()).some((p) => p.id === saved.profileId) ? saved.profileId : DEFAULT_PROFILE_ID
+    return saved.profileId && (accounts ?? (await profiles.list())).some((p) => p.id === saved.profileId) ? saved.profileId : DEFAULT_PROFILE_ID
   }
   const mainChatInfo = async (): Promise<MainChatInfo> => {
     const path = mainChatDir()
@@ -664,14 +665,22 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
     return run
   })
   // Gathered afresh for each launch, permission request, digest write and Settings read, like the main chat's other roots.
-  const memoryFacts = async (): Promise<ExposedMemoryFacts> => {
-    const [features, known, profileId] = await Promise.all([featureStore.list(), workspaces.list(), mainChatProfileId()])
+  // The accounts are read once per call and passed down: the profile store reads its files on every list.
+  const memoryFacts = async (accounts: readonly AccountProfile[]): Promise<ExposedMemoryFacts> => {
+    const [features, known, profileId] = await Promise.all([featureStore.list(), workspaces.list(), mainChatProfileId(accounts)])
     return { workspaces: listed(known), features, mainChat: { path: mainChatDir(), profileId } }
   }
-  const configDirOf = async (profileId: string): Promise<string> => (await profiles.get(profileId)).configDir
-  const memoryFolders = async (): Promise<MemoryFolder[]> => exposedMemory(await memoryFacts(), { configDir: configDirOf, countFiles: countMemoryFiles })
+  const configDirIn =
+    (accounts: readonly AccountProfile[]) =>
+    async (profileId: string): Promise<string> =>
+      (accounts.find((p) => p.id === profileId) ?? accounts[0]).configDir
+  const countMemory = cachedMemoryCounter(countMemoryFiles)
+  const memoryFolders = async (): Promise<MemoryFolder[]> => {
+    const accounts = await profiles.list()
+    return exposedMemory(await memoryFacts(accounts), { configDir: configDirIn(accounts), countFiles: countMemory })
+  }
   ipcMain.handle(IPC.MAIN_CHAT_MEMORY, memoryFolders)
-  const kanbanSettings = createKanbanSettings(userDataPath('kanban-settings.json'))
+  const kanbanSettings = createKanbanSettings(userDataPath('kanban-settings.json'), async (id) => (await labelled()).some((w) => w.id === id))
   const kanbanChanged = (state: KanbanState): void => {
     featureDigest?.changed()
     sendAll(IPC.KANBAN_CHANGED, state)
@@ -688,7 +697,6 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   ipcMain.handle(IPC.KANBAN_STATE, () => kanban.state())
   ipcMain.handle(IPC.KANBAN_ADD, async (_e, url: unknown, workspaceId: unknown): Promise<KanbanAddResult> => {
     if (typeof url !== 'string' || typeof workspaceId !== 'string') return { ok: false, error: 'The project could not be read.' }
-    if (!(await labelled()).some((w) => w.id === workspaceId)) return { ok: false, error: 'Choose a workspace for the project.' }
     const added = await kanbanSettings.add(url, workspaceId)
     if (!added.ok) return added
     const state = await kanban.state()
@@ -849,12 +857,12 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
   // Read-only by construction: the process is given read tools only, and the app answers its permission requests itself.
   // Gathered per launch and per request, so a workspace or worktree added after the process started is covered.
   const mainChatScope = async (): Promise<MainChatScope> => {
-    const [features, known, accounts, testFlowsFolder, memory] = await Promise.all([
+    const accounts = await profiles.list()
+    const [features, known, testFlowsFolder, memory] = await Promise.all([
       featureStore.list(),
       workspaces.list(),
-      profiles.list(),
       readTestFlowsFolder(),
-      memoryFacts().then((facts) => exposedMemoryPaths(facts, { configDir: configDirOf, isFolder }))
+      memoryFacts(accounts).then((facts) => exposedMemoryPaths(facts, { configDir: configDirIn(accounts), isFolder }))
     ])
     return {
       digestFile: featureDigestFile(),
@@ -863,7 +871,7 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
       workspaces: listed(known).map((w) => w.path),
       testFlowsFolder,
       memory,
-      fenced: [userDataPath(), join(homedir(), '.claude'), profiles.defaultConfigDir(), ...accounts.map((p) => p.configDir)]
+      fenced: [userDataPath(), join(homedir(), '.claude'), profiles.defaultConfigDir(), ...accounts.map((p) => p.configDir), ...glabConfigDirs()]
     }
   }
   const startMainChat = async (options: ClaudeStartOptions) => {

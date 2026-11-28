@@ -14,7 +14,7 @@ const sameFile = (a: string, b: string): boolean => {
 }
 
 /** The kanban projects listed in Settings, kept main-side in a JSON file in the app's data folder; the list starts empty. */
-export function createKanbanSettings(file: string) {
+export function createKanbanSettings(file: string, isWorkspace: (workspaceId: string) => Promise<boolean> = async () => true) {
   let cached: KanbanProject[] | null = null
   let queue: Promise<unknown> = Promise.resolve()
 
@@ -46,11 +46,13 @@ export function createKanbanSettings(file: string) {
 
   return {
     list,
-    /** Adds a project by its web URL; refuses a URL that names no project, or one already listed. */
+    /** Adds a project by its web URL, stored as `https://<host>/<path>` alone; refuses a workspace not listed, a URL that names no project, or one already listed. */
     add: (url: string, workspaceId: string): Promise<{ ok: true; project: KanbanProject } | { ok: false; error: string }> =>
       serial(async () => {
-        const clean = url.trim().replace(/\/+$/, '')
-        if (!parseKanbanUrl(clean)) return { ok: false, error: 'Give the project’s web address, such as https://gitlab.example.com/group/project.' }
+        if (!(await isWorkspace(workspaceId))) return { ok: false, error: 'Choose a workspace for the project.' }
+        const named = parseKanbanUrl(url)
+        if (!named) return { ok: false, error: 'Give the project’s web address, such as https://gitlab.example.com/group/project.' }
+        const clean = `https://${named.host}/${named.path}`
         const projects = await list()
         if (projects.some((p) => sameFile(p.url, clean))) return { ok: false, error: 'That project is already listed.' }
         const project = { url: clean, workspaceId }

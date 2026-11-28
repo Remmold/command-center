@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 /** How long one glab call may take before it is stopped. */
 export const GLAB_TIMEOUT_MS = 60_000
@@ -36,7 +37,9 @@ export function createGlabRunner(env: NodeJS.ProcessEnv = process.env): GlabRunn
   const fake = env[FAKE_GLAB_VAR]
   const command = fake ? process.execPath : 'glab'
   const lead = fake ? [resolve(fake)] : []
-  const childEnv = fake ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env
+  // glab's own update check would call gitlab.com; GitLab through glab is the app's only connection besides Claude.
+  const quiet = { ...env, GLAB_CHECK_UPDATE: 'false' }
+  const childEnv = fake ? { ...quiet, ELECTRON_RUN_AS_NODE: '1' } : quiet
   return (args, signal) =>
     new Promise((done) => {
       try {
@@ -54,6 +57,15 @@ export function createGlabRunner(env: NodeJS.ProcessEnv = process.env): GlabRunn
         done({ ok: false, failure: 'failed', error: err instanceof Error ? err.message : String(err) })
       }
     })
+}
+
+/**
+ * Every folder glab may keep its login (and token) in on Windows: `GLAB_CONFIG_DIR` when set, the legacy `~/.config/glab-cli`
+ * (used when it holds a config.yml), and `%LOCALAPPDATA%\glab-cli`. The main chat fences them all.
+ */
+export function glabConfigDirs(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string[] {
+  const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local')
+  return [...(env.GLAB_CONFIG_DIR ? [env.GLAB_CONFIG_DIR] : []), join(home, '.config', 'glab-cli'), join(local, 'glab-cli')]
 }
 
 const HOST = /^[a-z0-9.-]+(:\d+)?$/i

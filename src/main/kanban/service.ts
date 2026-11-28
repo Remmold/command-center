@@ -191,6 +191,27 @@ export function createKanbanService(deps: KanbanServiceDeps) {
   /** A project removed during the run keeps no file. */
   const listed = async (url: string): Promise<boolean> => (await deps.projects()).some((p) => p.url === url)
 
+  /** One project's refresh; returns early once the refresh is stopped or the project is no longer listed. */
+  const refreshOne = async (project: KanbanProject, file: string, problems: Map<string, string | null>): Promise<void> => {
+    const label = await deps.workspaceLabel(project.workspaceId)
+    const parsed = parseKanbanUrl(project.url)
+    if (!parsed) return recordFailure(file, project, label, deps.now(), 'the URL names no GitLab project')
+    if (!problems.has(parsed.host)) problems.set(parsed.host, await tokenProblem(parsed.host))
+    if (stopped || !(await listed(project.url))) return
+    const problem = problems.get(parsed.host)
+    if (problem) return recordFailure(file, project, label, deps.now(), problem)
+    const now = deps.now()
+    let fetched: { cards: KanbanCard[]; columns: string[] }
+    try {
+      fetched = await fetchProject(parsed.host, parsed.path, now)
+    } catch (err) {
+      if (stopped || !(await listed(project.url))) return
+      return recordFailure(file, project, label, deps.now(), err instanceof Error ? err.message : String(err))
+    }
+    if (stopped || !(await listed(project.url))) return
+    await writeAtomic(file, renderSnapshot({ url: project.url, workspaceLabel: label, fetchedAt: iso(now), lastRefresh: `Last refresh: ok at ${iso(now)}`, ...fetched }))
+  }
+
   const run = async (): Promise<KanbanState> => {
     const projects = await deps.projects()
     if (projects.length === 0) {
@@ -203,32 +224,18 @@ export function createKanbanService(deps: KanbanServiceDeps) {
     for (const project of projects) {
       if (stopped) break
       const file = fileOf(project.url)
-      const label = await deps.workspaceLabel(project.workspaceId)
-      const parsed = parseKanbanUrl(project.url)
-      if (!parsed) {
-        await recordFailure(file, project, label, deps.now(), 'the URL names no GitLab project')
-        continue
-      }
-      if (!problems.has(parsed.host)) problems.set(parsed.host, await tokenProblem(parsed.host))
-      if (stopped) break
-      if (!(await listed(project.url))) continue
-      const problem = problems.get(parsed.host)
-      if (problem) {
-        await recordFailure(file, project, label, deps.now(), problem)
-        continue
-      }
       try {
-        const now = deps.now()
-        const { cards, columns } = await fetchProject(parsed.host, parsed.path, now)
-        if (stopped) break
-        if (!(await listed(project.url))) continue
-        await writeAtomic(file, renderSnapshot({ url: project.url, workspaceLabel: label, fetchedAt: iso(now), lastRefresh: `Last refresh: ok at ${iso(now)}`, cards, columns }))
+        await refreshOne(project, file, problems)
       } catch (err) {
-        if (stopped) break
-        if (!(await listed(project.url))) continue
-        await recordFailure(file, project, label, deps.now(), err instanceof Error ? err.message : String(err))
+        console.error('[kanban] could not write the snapshot of', project.url, err)
+        if (!stopped && (await listed(project.url))) {
+          const reason = `the snapshot file could not be written: ${err instanceof Error ? err.message : String(err)}`
+          await recordFailure(file, project, await deps.workspaceLabel(project.workspaceId), deps.now(), reason).catch(() => undefined)
+        }
       }
     }
+    // A Remove between a project's last listed check and its write would leave its file behind.
+    await sweep((await deps.projects()).map((p) => fileOf(p.url)))
     return state()
   }
 

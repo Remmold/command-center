@@ -22,9 +22,14 @@ async function candidates(facts: ExposedMemoryFacts, configDir: ConfigDirOf): Pr
     ...facts.features.map((f) => ({ cwd: f.worktreePath, profileId: profileOf(f.sourceWorkspaceId) ?? profileOf(f.workspaceId) ?? DEFAULT_PROFILE_ID })),
     { cwd: facts.mainChat.path, profileId: facts.mainChat.profileId }
   ]
+  const accounts = new Map<string, Promise<string>>()
+  const accountDir = (profileId: string): Promise<string> => {
+    if (!accounts.has(profileId)) accounts.set(profileId, configDir(profileId))
+    return accounts.get(profileId)!
+  }
   const folders: string[] = []
   for (const p of places) {
-    const folder = memoryDir(await configDir(p.profileId), p.cwd)
+    const folder = memoryDir(await accountDir(p.profileId), p.cwd)
     if (!folders.some((f) => pathKey(f) === pathKey(folder))) folders.push(folder)
   }
   return folders
@@ -53,4 +58,24 @@ export async function countMemoryFiles(folder: string): Promise<number | null> {
   if (!stat?.isDirectory()) return null
   const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true }).catch(() => [])
   return entries.filter((e) => e.isFile()).length
+}
+
+/** Counting walks every memory file (hundreds per folder), so a digest written sooner than this after a folder's last count reuses it. */
+export const MEMORY_COUNT_TTL_MS = 60_000
+
+/** `count`, remembered per folder for `ttlMs`; callers during a count share it. */
+export function cachedMemoryCounter(
+  count: (folder: string) => Promise<number | null>,
+  now: () => number = Date.now,
+  ttlMs = MEMORY_COUNT_TTL_MS
+): (folder: string) => Promise<number | null> {
+  const cached = new Map<string, { at: number; files: Promise<number | null> }>()
+  return (folder) => {
+    const key = pathKey(folder)
+    const hit = cached.get(key)
+    if (hit && now() - hit.at < ttlMs) return hit.files
+    const files = count(folder)
+    cached.set(key, { at: now(), files })
+    return files
+  }
 }
