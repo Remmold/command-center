@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RendererApi } from '../src/shared/types'
 import { clipboardText } from './common'
@@ -36,7 +36,7 @@ function fallback(cmd) {
 test.describe('test flows', () => {
   test.use({ script: 'testFlow' })
 
-  test('the Test tab shows the repo-named markdown, then the HTML twin of the file the reply wrote, whose click-to-copy works offline and which reloads on rewrite; the pop-out follows the focused session', async ({ launched }) => {
+  test('the Test tab shows the repo-named markdown, then the HTML twin of the file the reply wrote, whose click-to-copy works offline and which reloads on rewrite; the pop-out follows the focused session; Passed — delete removes the shown flow', async ({ launched }) => {
     const { page, app, workspace, root, log } = launched
     const folder = join(workspace, 'flows')
     mkdirSync(folder)
@@ -125,6 +125,20 @@ test.describe('test flows', () => {
       await expect.poll(() => log.initializedIn(otherRepo)).toBe(true)
       await expect(popPanel.getByRole('heading', { name: 'Other repo flow' })).toBeVisible()
       await expect(popPanel.locator('[data-header-row]')).toContainText('other-repo.md')
+    })
+
+    await test.step('Passed — delete removes only the shown flow after a confirm, and the tab says none is left', async () => {
+      await strip.getByRole('tab', { name: /^Test/ }).click()
+      const shownPanel = page.locator('[data-chat-pane]:visible').getByRole('tabpanel', { name: 'Test' })
+      await expect(shownPanel.getByRole('heading', { name: 'Other repo flow' })).toBeVisible()
+      await shownPanel.getByRole('button', { name: 'Passed — delete' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Delete the passed test flow' })
+      await expect(dialog.getByText('other-repo.md', { exact: true })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Delete' }).click()
+      await expect(page.getByText('Deleted other-repo.md')).toBeVisible()
+      await expect(shownPanel.getByText(/^No test flow found/)).toBeVisible()
+      expect(existsSync(join(folder, 'other-repo.md'))).toBe(false)
+      expect([existsSync(join(folder, 'e2e-workspace.md')), existsSync(join(folder, 'run.md')), existsSync(join(folder, 'run.html'))]).toEqual([true, true, true])
     })
   })
 })

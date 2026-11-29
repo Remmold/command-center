@@ -195,6 +195,7 @@ const api: RendererApi = {
     folder: () => ipcRenderer.invoke(IPC.TEST_FLOW_FOLDER_GET),
     setFolder: (folder) => ipcRenderer.invoke(IPC.TEST_FLOW_FOLDER_SET, folder),
     popOut: () => ipcRenderer.invoke(IPC.TEST_FLOW_POP_OUT),
+    deletePassed: (path: string) => ipcRenderer.invoke(IPC.TEST_FLOW_DELETE, path),
     publish: (focus) => ipcRenderer.send(IPC.TEST_FLOW_PUBLISH, focus),
     focus: () => ipcRenderer.invoke(IPC.TEST_FLOW_FOCUS_GET),
     onFocus: (cb) => {

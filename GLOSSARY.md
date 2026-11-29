@@ -81,7 +81,7 @@ A document of manual test steps Claude writes for Andreas, kept in the test-flow
 _Avoid_: Test plan, test doc, checklist
 
 **Test tab**:
-The tab beside Chat, Agents and Media that shows the session's test flow as its HTML twin, reloading when the file changes. It can pop out into its own window, which follows whichever session is focused in Work.
+The tab beside Chat, Agents and Media that shows the session's test flow as its HTML twin, reloading when the file changes. It can pop out into its own window, which follows whichever session is focused in Work. **Passed — delete** removes the shown flow (its markdown, HTML twin and marks) once a run passes.
 _Avoid_: Test pane, test viewer
 
 **Agents tab**:

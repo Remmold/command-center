@@ -32,7 +32,7 @@ describe('reading a test flow', () => {
 
   it('shows the markdown text when there is no twin', async () => {
     await fs.writeFile(join(folder, 'run.md'), '# Run\n\n- [ ] step')
-    expect(await shown(join(folder, 'run.md'))).toEqual({ kind: 'md', name: 'run.md', text: '# Run\n\n- [ ] step' })
+    expect(await shown(join(folder, 'run.md'))).toEqual({ kind: 'md', name: 'run.md', text: '# Run\n\n- [ ] step', path: join(folder, 'run.md') })
   })
 
   it('shows an HTML file as it is', async () => {
@@ -47,7 +47,12 @@ describe('reading a test flow', () => {
   it('shows a per-feature file one subfolder down, as its HTML twin with the subfolder in the page address', async () => {
     await fs.mkdir(join(folder, 'command-center'))
     await fs.writeFile(join(folder, 'command-center', 'context-analysis.md'), '# Run')
-    expect(await shown(join(folder, 'command-center', 'context-analysis.md'))).toEqual({ kind: 'md', name: 'context-analysis.md', text: '# Run' })
+    expect(await shown(join(folder, 'command-center', 'context-analysis.md'))).toEqual({
+      kind: 'md',
+      name: 'context-analysis.md',
+      text: '# Run',
+      path: join(folder, 'command-center', 'context-analysis.md')
+    })
     await fs.writeFile(join(folder, 'command-center', 'context-analysis.html'), '<h1>Run</h1>')
     const view = await shown(join(folder, 'command-center', 'context-analysis.md'))
     expect(view).toMatchObject({ kind: 'html', name: 'context-analysis.html' })
@@ -68,7 +73,7 @@ describe('reading a test flow', () => {
     await fs.utimes(join(repo, 'command-center-commands.md'), now, now)
     expect(await shown(`${repo}\\`, join(folder, 'command-center.md'))).toMatchObject({ kind: 'html', name: 'newer.html' })
     await fs.utimes(join(repo, 'older.md'), now + 10, now + 10)
-    expect(await shown(`${repo}\\`)).toEqual({ kind: 'md', name: 'older.md', text: '# Older' })
+    expect(await shown(`${repo}\\`)).toEqual({ kind: 'md', name: 'older.md', text: '# Older', path: join(repo, 'older.md') })
   })
 
   it('passes over a missing or empty repo folder to the next candidate', async () => {
