@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimateTokens, layoutSheets, parseVideoHeader, planFrames, videoContextText } from './videoContext'
+import { estimateTokens, frameInterval, layoutSheets, MAX_RATE_FRAMES, parseVideoHeader, planFrames, videoContextText } from './videoContext'
 
 describe('frame plan', () => {
   it('takes the first frame, each scene change and the last frame, filling long gaps evenly', () => {
@@ -24,6 +24,23 @@ describe('frame plan', () => {
     expect(times[0]).toBe(0)
     expect(times.at(-1)).toBe(599.75)
     expect(times.slice(1, -1).every((t) => scenes.includes(t))).toBe(true)
+  })
+
+  it('at a frame rate, leaves no stretch longer than one frame and keeps the scene changes', () => {
+    expect(planFrames({ duration: 6, sceneTimes: [3], fps: 1 })).toEqual([0, 1, 2, 3, 3.917, 4.833, 5.75])
+    const times = planFrames({ duration: 60, sceneTimes: [12.3, 40.7], fps: 2 })
+    expect(times).toContain(12.3)
+    expect(times).toContain(40.7)
+    expect(Math.max(...times.slice(1).map((t, i) => t - times[i]))).toBeLessThanOrEqual(0.5 + 1e-9)
+  })
+
+  it('at a frame rate, spreads a long video out under the cap instead of cutting its end', () => {
+    expect(frameInterval(1200, 2)).toBe(5)
+    const scenes = Array.from({ length: 500 }, (_, i) => 1 + i * 2.6)
+    const times = planFrames({ duration: 1200, sceneTimes: scenes, fps: 2 })
+    expect(times).toHaveLength(MAX_RATE_FRAMES)
+    expect(times.at(-1)).toBe(1199.75)
+    expect(planFrames({ duration: 1200, sceneTimes: [], fps: 2 }).length).toBeLessThanOrEqual(MAX_RATE_FRAMES)
   })
 
   it('takes a single frame of a video too short to have two', () => {

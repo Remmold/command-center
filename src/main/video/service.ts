@@ -2,17 +2,23 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { promises as fs } from 'node:fs'
 import { extname, join } from 'node:path'
 import { IPC } from '../../shared/ipc-channels'
-import type { VideoFramesResult, VideoProgressEvent, VideoSource, VideoTranscriptResult } from '../../shared/video'
+import { fpsRate, isVideoFps, type VideoFps, type VideoFramesResult, type VideoProgressEvent, type VideoSource, type VideoTranscriptResult } from '../../shared/video'
 import { userDataPath } from '../util/paths'
 import { Cancelled, hasWhisperFilter, locateFfmpeg, type FfmpegTools } from './ffmpeg'
 import { SpeechModelFile } from './model'
-import { prepareFrames, transcribe } from './prepare'
+import { analyseVideo, extractFrames, transcribe, type PreparedFrames, type VideoAnalysis } from './prepare'
 
 interface Job {
   dir: string
   abort: AbortController
   source?: string
+  /** The original's path for the Media tab; null when it was pasted. */
+  original?: string | null
   duration?: number
+  analysis?: VideoAnalysis
+  canTranscribe?: boolean
+  /** The latest frame pass; a new one waits for it, as both write the same folder. */
+  extracting?: Promise<unknown>
   /** Running ffmpeg work; Windows keeps its files locked until it ends. */
   work: Set<Promise<unknown>>
 }
@@ -54,37 +60,79 @@ async function sourcePath(job: Job, source: VideoSource): Promise<{ path: string
   return { path, original: null }
 }
 
-async function prepare(jobId: string, source: VideoSource): Promise<VideoFramesResult> {
+async function prepare(jobId: string, source: VideoSource, fps: VideoFps): Promise<VideoFramesResult> {
   if (!safeId(jobId)) return { ok: false, reason: 'failed', error: 'bad job id' }
+  if (!isVideoFps(fps)) return { ok: false, reason: 'failed', error: 'bad frame rate' }
   const tools = locateFfmpeg()
   if (!tools) return { ok: false, reason: 'no-ffmpeg' }
   await release(jobId)
   await clearedAtStart
   const job: Job = { dir: join(tempRoot(), jobId), abort: new AbortController(), work: new Set() }
   jobs.set(jobId, job)
-  return track(job, () => prepareJob(jobId, job, tools, source))
+  return track(job, () => prepareJob(jobId, job, tools, source, fps))
 }
 
-async function prepareJob(jobId: string, job: Job, tools: FfmpegTools, source: VideoSource): Promise<VideoFramesResult> {
+const progressFor =
+  (jobId: string) =>
+  (stage: VideoProgressEvent['stage'], fraction: number, duration?: number): void =>
+    broadcast(IPC.VIDEO_PROGRESS, { jobId, stage, fraction, duration } satisfies VideoProgressEvent)
+
+async function framesResult(job: Job, frames: PreparedFrames): Promise<VideoFramesResult> {
+  const sheets = await Promise.all(
+    frames.sheets.map(async ({ path: sheet, ...rest }) => ({ ...rest, base64: (await fs.readFile(sheet)).toString('base64') }))
+  )
+  return { ok: true, ...frames, sheets, sourcePath: job.original ?? null, canTranscribe: job.canTranscribe ?? false }
+}
+
+function failure(job: Job, err: unknown): VideoFramesResult {
+  if (err instanceof Cancelled || job.abort.signal.aborted) return { ok: false, reason: 'cancelled' }
+  return { ok: false, reason: 'failed', error: reasonOf(err) }
+}
+
+function extract(jobId: string, job: Job, tools: FfmpegTools, analysis: VideoAnalysis, fps: VideoFps): Promise<PreparedFrames> {
+  const pass = (job.extracting ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() =>
+      extractFrames({ source: job.source!, workDir: job.dir, tools, onProgress: progressFor(jobId), signal: job.abort.signal }, analysis, fpsRate(fps))
+    )
+  job.extracting = pass
+  return pass
+}
+
+async function prepareJob(jobId: string, job: Job, tools: FfmpegTools, source: VideoSource, fps: VideoFps): Promise<VideoFramesResult> {
   try {
     await fs.mkdir(job.dir, { recursive: true })
     const { path, original } = await sourcePath(job, source)
     job.source = path
-    const progress = (stage: VideoProgressEvent['stage'], fraction: number, duration?: number) =>
-      broadcast(IPC.VIDEO_PROGRESS, { jobId, stage, fraction, duration } satisfies VideoProgressEvent)
-    const [frames, canTranscribe] = await Promise.all([
-      prepareFrames({ source: path, workDir: job.dir, tools, onProgress: progress, signal: job.abort.signal }),
+    job.original = original
+    const [analysis, canTranscribe] = await Promise.all([
+      analyseVideo({ source: path, workDir: job.dir, tools, onProgress: progressFor(jobId), signal: job.abort.signal }),
       hasWhisperFilter(tools.ffmpeg)
     ])
-    job.duration = frames.duration
-    const sheets = await Promise.all(
-      frames.sheets.map(async ({ path: sheet, ...rest }) => ({ ...rest, base64: (await fs.readFile(sheet)).toString('base64') }))
-    )
-    return { ok: true, ...frames, sheets, sourcePath: original, canTranscribe }
+    job.analysis = analysis
+    job.duration = analysis.duration
+    job.canTranscribe = canTranscribe
+    return await framesResult(job, await extract(jobId, job, tools, analysis, fps))
   } catch (err) {
-    if (err instanceof Cancelled || job.abort.signal.aborted) return { ok: false, reason: 'cancelled' }
-    return { ok: false, reason: 'failed', error: reasonOf(err) }
+    return failure(job, err)
   }
+}
+
+/** The frames of a prepared video again at another rate, reusing its scene changes. */
+async function reframe(jobId: string, fps: VideoFps): Promise<VideoFramesResult> {
+  const job = jobs.get(jobId)
+  const analysis = job?.analysis
+  if (!job || !analysis || job.abort.signal.aborted) return { ok: false, reason: 'cancelled' }
+  if (!isVideoFps(fps)) return { ok: false, reason: 'failed', error: 'bad frame rate' }
+  const tools = locateFfmpeg()
+  if (!tools) return { ok: false, reason: 'no-ffmpeg' }
+  return track(job, async () => {
+    try {
+      return await framesResult(job, await extract(jobId, job, tools, analysis, fps))
+    } catch (err) {
+      return failure(job, err)
+    }
+  })
 }
 
 async function transcribeJob(jobId: string, model: SpeechModelFile, tools: FfmpegTools | null): Promise<VideoTranscriptResult> {
@@ -118,7 +166,8 @@ export function registerVideoIpc(): () => void {
   const model = new SpeechModelFile(userDataPath('models'))
   const stopModel = model.onChange((status) => broadcast(IPC.VIDEO_MODEL_CHANGED, status))
 
-  ipcMain.handle(IPC.VIDEO_PREPARE, (_e, jobId: string, source: VideoSource) => prepare(jobId, source))
+  ipcMain.handle(IPC.VIDEO_PREPARE, (_e, jobId: string, source: VideoSource, fps: VideoFps) => prepare(jobId, source, fps))
+  ipcMain.handle(IPC.VIDEO_REFRAME, (_e, jobId: string, fps: VideoFps) => reframe(jobId, fps))
   ipcMain.handle(IPC.VIDEO_TRANSCRIBE, (_e, jobId: string) => transcribeJob(jobId, model, locateFfmpeg()))
   ipcMain.handle(IPC.VIDEO_RELEASE, (_e, jobId: string) => release(jobId))
   ipcMain.handle(IPC.VIDEO_MODEL_STATUS, () => model.status())

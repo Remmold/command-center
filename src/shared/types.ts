@@ -1,4 +1,4 @@
-import type { SpeechModelStatus, VideoFramesResult, VideoProgressEvent, VideoSource, VideoTranscriptResult } from './video'
+import type { SpeechModelStatus, VideoFps, VideoFramesResult, VideoProgressEvent, VideoSource, VideoTranscriptResult } from './video'
 import type { ChooseImageResult, RepoIconRequest, RepoIdentityViews } from './repoIdentity'
 import type { ChatItem } from './chatItems'
 import type { SubagentItemsSource, SubagentSource, SubagentTailEvent } from './subagentTail'
@@ -591,7 +591,9 @@ export interface RendererApi {
     /** The file's path on disk, or '' for a pasted file that has none. */
     pathOf: (file: File) => string
     /** Probes the video and builds its contact sheets in a temp folder; progress comes as `onProgress`. */
-    prepare: (jobId: string, source: VideoSource) => Promise<VideoFramesResult>
+    prepare: (jobId: string, source: VideoSource, fps: VideoFps) => Promise<VideoFramesResult>
+    /** The frames of a prepared video again at another rate; its scene changes are reused. */
+    reframe: (jobId: string, fps: VideoFps) => Promise<VideoFramesResult>
     /** The speech of a prepared video, once the speech model is downloaded. */
     transcribe: (jobId: string) => Promise<VideoTranscriptResult>
     /** Stops the job and deletes its temp folder: after sending, or when the chip is removed. */

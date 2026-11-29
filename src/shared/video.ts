@@ -79,4 +79,13 @@ export type SpeechModelStatus =
 /** Whether a video's speech is transcribed: asked once on the first video with sound, then remembered. */
 export type VideoTranscription = 'ask' | 'on' | 'off'
 
+/** How densely a video is sampled: `auto` keeps to a few dozen frames at the scene changes; a rate is frames a second. */
+export const VIDEO_FPS = ['auto', '0.5', '1', '2'] as const
+export type VideoFps = (typeof VIDEO_FPS)[number]
+
+export const isVideoFps = (value: unknown): value is VideoFps => (VIDEO_FPS as readonly unknown[]).includes(value)
+
+/** The rate in frames a second, or undefined for `auto`. */
+export const fpsRate = (fps: VideoFps): number | undefined => (fps === 'auto' ? undefined : Number(fps))
+
 export const FFMPEG_INSTALL_COMMAND = 'winget install Gyan.FFmpeg'

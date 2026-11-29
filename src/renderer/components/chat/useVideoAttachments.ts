@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { VideoFrames, VideoSource, VideoStage, VideoTranscriptResult } from '../../../shared/video'
-import { estimateTokens, formatClock, videoContextText, type Speech } from '../../../shared/videoContext'
+import { fpsRate, type VideoFps, type VideoFrames, type VideoFramesResult, type VideoSource, type VideoStage, type VideoTranscriptResult } from '../../../shared/video'
+import { estimateTokens, formatClock, frameInterval, videoContextText, type Speech } from '../../../shared/videoContext'
 import { useGeneralSettingsStore } from '../../state/generalSettingsStore'
 import { useSpeechModelStore } from '../../state/speechModelStore'
 import type { VideoAttachment } from './attachments'
@@ -17,6 +17,12 @@ export interface PendingVideo {
   fraction: number
   duration?: number
   frames?: VideoFrames
+  /** How densely it is sampled. */
+  fps: VideoFps
+  /** The frames are being taken again at a new rate. */
+  reframing?: boolean
+  /** Kept so the text can be rebuilt for new frames. */
+  speech?: Speech
   error?: string
   /** Why there is no transcript, shown on the chip when it is not obvious. */
   framesOnly?: string
@@ -37,6 +43,17 @@ const percent = (v: PendingVideo): string => {
   return `${Math.round((from + (to - from) * v.fraction) * 100)}%`
 }
 
+/** Progress of taking the frames again, which skips the reading and scene stages. */
+const reframePercent = (v: PendingVideo): string => `${Math.round((v.stage === 'sheets' ? 0.95 + 0.05 * v.fraction : 0.95 * v.fraction) * 100)}%`
+
+/** Where the cap thins a rate out, how often a frame comes instead. */
+function cappedNote(v: PendingVideo): string {
+  const rate = fpsRate(v.fps)
+  if (rate === undefined || v.duration === undefined) return ''
+  const interval = frameInterval(v.duration, rate)
+  return interval > 1 / rate + 1e-9 ? ` · capped, 1 every ${interval.toFixed(1)} s` : ''
+}
+
 const tokenLabel = (n: number): string => (n < 1000 ? `≈${n} tokens` : `≈${(n / 1000).toFixed(1)}k tokens`)
 
 /** The chip's second line. */
@@ -50,7 +67,8 @@ export function videoMeta(v: PendingVideo): string {
     case 'transcribing':
       return `${length}transcribing… ${percent(v)}`
     case 'ready':
-      return `${length}${v.frames?.frameTimes.length ?? 0} frames · ${tokenLabel(v.tokens ?? 0)}${v.framesOnly ? ` · ${v.framesOnly}` : ''}`
+      if (v.reframing) return `${length}taking frames… ${reframePercent(v)}`
+      return `${length}${v.frames?.frameTimes.length ?? 0} frames${cappedNote(v)} · ${tokenLabel(v.tokens ?? 0)}${v.framesOnly ? ` · ${v.framesOnly}` : ''}`
     case 'no-ffmpeg':
       return 'Video needs ffmpeg'
     case 'failed':
@@ -70,7 +88,7 @@ function finished(v: PendingVideo, speech: Speech): PendingVideo {
   if (!v.frames) return v
   const { frames } = v
   const text = videoContextText({ name: v.name, duration: frames.duration, frameTimes: frames.frameTimes, sheets: frames.sheets, speech })
-  return { ...v, phase: 'ready', text, tokens: estimateTokens(frames.sheets, text) }
+  return { ...v, phase: 'ready', speech, text, tokens: estimateTokens(frames.sheets, text) }
 }
 
 async function sourceOf(file: File): Promise<VideoSource> {
@@ -158,9 +176,10 @@ export function useVideoAttachments() {
     for (const file of files) {
       const id = crypto.randomUUID()
       live.current.add(id)
-      setVideos((all) => [...all, { id, name: file.name, phase: 'preparing', stage: 'reading', fraction: 0 }])
+      const fps = useGeneralSettingsStore.getState().videoFps
+      setVideos((all) => [...all, { id, name: file.name, phase: 'preparing', stage: 'reading', fraction: 0, fps }])
       void sourceOf(file)
-        .then((source) => window.api.video.prepare(id, source))
+        .then((source) => window.api.video.prepare(id, source, fps))
         .then((result) => {
           if (!live.current.has(id)) return
           if (result.ok) {
@@ -175,6 +194,27 @@ export function useVideoAttachments() {
         })
         .catch((err: unknown) => update(id, (v) => ({ ...v, phase: 'failed', error: String(err) })))
     }
+  }
+
+  /** Takes a ready video's frames again at `fps`, which also becomes the rate for the next video. */
+  const setFps = (id: string, fps: VideoFps) => {
+    const video = videos.find((v) => v.id === id)
+    if (!video || video.phase !== 'ready' || video.reframing || video.fps === fps) return
+    useGeneralSettingsStore.getState().setVideoFps(fps)
+    update(id, (v) => ({ ...v, fps, reframing: true, stage: 'frames', fraction: 0 }))
+    const settle = (result: VideoFramesResult) => {
+      if (!live.current.has(id)) return
+      if (result.ok) {
+        const { ok: _ok, ...frames } = result
+        update(id, (v) => {
+          const next = { ...v, frames, reframing: false }
+          return v.speech ? finished(next, v.speech) : next
+        })
+      } else if (result.reason !== 'cancelled') {
+        update(id, (v) => ({ ...v, reframing: false, phase: 'failed', error: result.error }))
+      }
+    }
+    void window.api.video.reframe(id, fps).then(settle, (err: unknown) => settle({ ok: false, reason: 'failed', error: String(err) }))
   }
 
   const remove = (id: string) => {
@@ -201,5 +241,5 @@ export function useVideoAttachments() {
   }
 
   const blocked = videos.some((v) => v.phase === 'failed' || v.phase === 'no-ffmpeg')
-  return { videos, add, remove, take, answer, allReady: videos.every((v) => v.phase === 'ready'), blocked }
+  return { videos, add, remove, take, answer, setFps, allReady: videos.every((v) => v.phase === 'ready' && !v.reframing), blocked }
 }

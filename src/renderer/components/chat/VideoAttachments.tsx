@@ -1,6 +1,6 @@
 import { type KeyboardEvent } from 'react'
 import { Film } from 'lucide-react'
-import { FFMPEG_INSTALL_COMMAND, SPEECH_MODEL } from '../../../shared/video'
+import { FFMPEG_INSTALL_COMMAND, SPEECH_MODEL, type VideoFps } from '../../../shared/video'
 import { formatClock } from '../../../shared/videoContext'
 import { useSpeechModelStore } from '../../state/speechModelStore'
 import { Button } from '../ui/Button'
@@ -8,10 +8,18 @@ import { ChoiceButton, ChoiceList, ChoicePrompt, PromptCode, PromptNote } from '
 import { FileChip, FileChipDetails, ImageStrip } from '../ui/FileChip'
 import { NoticeLine } from '../ui/NoticeLine'
 import { ProgressBar } from '../ui/ProgressBar'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { videoMeta, type PendingVideo } from './useVideoAttachments'
 
 const FFMPEG_HELP = 'https://ffmpeg.org/download.html#build-windows'
 const EXCERPT_LINES = 8
+
+const FPS_OPTIONS: { value: VideoFps; label: string; title: string }[] = [
+  { value: 'auto', label: 'Auto', title: 'Up to 24 frames, at the scene changes' },
+  { value: '0.5', label: '0.5/s', title: 'A frame at least every 2 seconds' },
+  { value: '1', label: '1/s', title: 'A frame at least every second' },
+  { value: '2', label: '2/s', title: 'Two frames at least every second' }
+]
 
 const sheetUrl = (base64: string): string => `data:image/jpeg;base64,${base64}`
 
@@ -39,8 +47,8 @@ export function VideoChip({ video, expanded, onToggle, onRemove }: ChipProps) {
   )
 }
 
-/** An expanded video chip: its sheets, the start of the text Claude gets, and the cost; or how to get ffmpeg. */
-export function VideoDetails({ video }: { video: PendingVideo }) {
+/** An expanded video chip: its frame rate, sheets, the start of the text Claude gets, and the cost; or how to get ffmpeg. */
+export function VideoDetails({ video, onFps }: { video: PendingVideo; onFps: (fps: VideoFps) => void }) {
   if (video.phase === 'no-ffmpeg') {
     return (
       <FileChipDetails label={`${video.name} details`}>
@@ -61,6 +69,15 @@ export function VideoDetails({ video }: { video: PendingVideo }) {
   const { sheets, frameTimes } = video.frames
   return (
     <FileChipDetails label={`${video.name} details`}>
+      <div className="flex items-center gap-2 text-xs text-muted">
+        Frames
+        <SegmentedControl
+          label="Frames per second"
+          value={video.fps}
+          onChange={onFps}
+          options={FPS_OPTIONS.map((o) => ({ ...o, disabled: video.reframing }))}
+        />
+      </div>
       <ImageStrip
         images={sheets.map((s, i) => ({
           src: sheetUrl(s.base64),

@@ -166,7 +166,8 @@ const api: RendererApi = {
   },
   video: {
     pathOf: (file) => webUtils.getPathForFile(file),
-    prepare: (jobId, source) => ipcRenderer.invoke(IPC.VIDEO_PREPARE, jobId, source),
+    prepare: (jobId, source, fps) => ipcRenderer.invoke(IPC.VIDEO_PREPARE, jobId, source, fps),
+    reframe: (jobId, fps) => ipcRenderer.invoke(IPC.VIDEO_REFRAME, jobId, fps),
     transcribe: (jobId) => ipcRenderer.invoke(IPC.VIDEO_TRANSCRIBE, jobId),
     release: (jobId) => ipcRenderer.invoke(IPC.VIDEO_RELEASE, jobId),
     onProgress: (cb) => {
