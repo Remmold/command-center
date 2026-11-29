@@ -97,6 +97,7 @@ describe('buildMenu and menuSections', () => {
     expect(byLabel(menu, '/usage')?.opens).toBe('usage')
     expect(byLabel(menu, '/context')?.opens).toBe('context')
     expect(byLabel(menu, '/model')?.opens).toBe('model')
+    expect(byLabel(buildMenu([cli('mcp')], []), '/mcp')?.opens).toBe('mcp')
     expect(byLabel(menu, '/compact')?.opens).toBeUndefined()
     const custom = buildMenu([cli('compact'), cli('context', { builtin: false })], [])
     expect(byLabel(custom, '/context')?.opens).toBeUndefined()

@@ -6,7 +6,7 @@ export const SECTION_ORDER = ['Context', 'Model', 'Customize', 'Settings', 'Slas
 export type SectionName = (typeof SECTION_ORDER)[number]
 
 /** Where a command the app handles itself opens. */
-export type OpenTarget = 'usage' | 'context' | 'model'
+export type OpenTarget = 'usage' | 'context' | 'model' | 'mcp'
 
 export interface LocalAction {
   id: string
@@ -71,7 +71,7 @@ function invocations(commands: readonly CliCommand[]): { cmd: CliCommand; invoca
 }
 
 function opensFor(commands: readonly CliCommand[], name: string): OpenTarget | undefined {
-  if ((name === 'usage' || name === 'context' || name === 'model') && !customOverrides(commands, name)) return name
+  if ((name === 'usage' || name === 'context' || name === 'model' || name === 'mcp') && !customOverrides(commands, name)) return name
   return undefined
 }
 
