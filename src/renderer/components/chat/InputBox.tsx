@@ -579,7 +579,7 @@ export const InputBox = memo(function InputBox({
             ))}
           </FileChipRow>
         )}
-        {shownVideo && <VideoDetails video={shownVideo} />}
+        {shownVideo && <VideoDetails video={shownVideo} onFps={(fps) => video.setFps(shownVideo.id, fps)} />}
         <div className="flex flex-col gap-1.5 rounded-md border border-strong bg-input px-3 py-2 focus-within:border-focus">
           <div className="relative flex">
             <textarea

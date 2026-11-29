@@ -129,6 +129,7 @@ export const IPC = {
   TEST_FLOW_FOCUS_GET: 'testFlow:focusGet',
   TEST_FLOW_FOCUS: 'testFlow:focus',
   VIDEO_PREPARE: 'video:prepare',
+  VIDEO_REFRAME: 'video:reframe',
   VIDEO_TRANSCRIBE: 'video:transcribe',
   VIDEO_RELEASE: 'video:release',
   VIDEO_PROGRESS: 'video:progress',

@@ -110,15 +110,30 @@ async function pool<T, R>(items: readonly T[], limit: number, task: (item: T, in
   return results
 }
 
-/** Key frames at scene changes, timestamped and tiled into contact sheets in `workDir`. The source is only read. */
-export async function prepareFrames(job: JobBase): Promise<PreparedFrames> {
+/** What one pass over the video finds; kept per job so a new frame rate only takes the frames again. */
+export interface VideoAnalysis extends ProbeInfo {
+  /** There is an audio stream and it is not near silent. */
+  audible: boolean
+  sceneTimes: number[]
+}
+
+/** Probes the video and finds its scene changes and whether it is audible. The source is only read. */
+export async function analyseVideo(job: JobBase): Promise<VideoAnalysis> {
   job.onProgress?.('reading', 0)
   const info = await probe(job.tools, job.source, job.signal)
   job.onProgress?.('reading', 1, info.duration)
   const [scenes, loud] = await Promise.all([sceneTimes(job, info.duration), info.hasAudio ? audible(job) : Promise.resolve(false)])
-  const planned = planFrames({ duration: info.duration, sceneTimes: scenes })
+  return { ...info, audible: loud, sceneTimes: scenes }
+}
 
+/** Key frames at scene changes (and at least `fps` a second when set), timestamped and tiled into contact sheets. */
+export async function extractFrames(job: JobBase, analysis: VideoAnalysis, fps?: number): Promise<PreparedFrames> {
+  const { sceneTimes: scenes, ...info } = analysis
+  const planned = planFrames({ duration: info.duration, sceneTimes: scenes, fps })
+
+  // Every pass starts clean: a pass at another rate leaves frames and sheets that are not part of this one.
   const framesDir = join(job.workDir, 'frames')
+  await fs.rm(framesDir, { recursive: true, force: true })
   await fs.mkdir(framesDir, { recursive: true })
   // Frames are taken at up to 768 px and only scaled down onto the sheets, whose grid depends on how many frames came out.
   const scale = Math.min(1, MAX_FRAME_SIDE / Math.max(info.width, info.height))
@@ -143,7 +158,7 @@ export async function prepareFrames(job: JobBase): Promise<PreparedFrames> {
   const sheets: PreparedSheet[] = []
   for (const [i, sheet] of layout.sheets.entries()) {
     job.onProgress?.('sheets', i / layout.sheets.length)
-    const path = join(job.workDir, `sheet-${i + 1}.jpg`)
+    const path = join(framesDir, `sheet-${i + 1}.jpg`)
     const tile = `scale=${layout.cellWidth}:${layout.cellHeight},trim=end_frame=${sheet.count},tile=${sheet.cols}x${sheet.rows}:padding=${SHEET_PADDING}:margin=${SHEET_PADDING}:color=0x1e1e1e`
     const result = await run(
       job.tools.ffmpeg,
@@ -154,7 +169,12 @@ export async function prepareFrames(job: JobBase): Promise<PreparedFrames> {
     sheets.push({ path, width: sheet.width, height: sheet.height, first: sheet.first, count: sheet.count })
   }
   job.onProgress?.('sheets', 1)
-  return { ...info, audible: loud, frameTimes, sheets }
+  return { ...info, frameTimes, sheets }
+}
+
+/** `analyseVideo` then `extractFrames`, in `workDir`. */
+export async function prepareFrames(job: JobBase & { fps?: number }): Promise<PreparedFrames> {
+  return extractFrames(job, await analyseVideo(job), job.fps)
 }
 
 /** The speech as timestamped segments, by ffmpeg's `whisper` filter with the language detected. */

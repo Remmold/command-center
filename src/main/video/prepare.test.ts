@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Cancelled, locateFfmpeg } from './ffmpeg'
-import { prepareFrames, transcribe } from './prepare'
+import { analyseVideo, extractFrames, prepareFrames, transcribe } from './prepare'
 
 const tools = locateFfmpeg()
 if (!tools) console.warn('ffmpeg not found: skipping the video integration tests')
@@ -44,6 +44,17 @@ describe.skipIf(!tools)('preparing a real video with ffmpeg', () => {
     expect(size).toBe(`${sheet.width},${sheet.height}`)
     expect([...stages]).toEqual(['reading', 'scenes', 'frames', 'sheets'])
     expect(existsSync(clip)).toBe(true)
+  }, 30_000)
+
+  it('takes the frames again at a rate from the same analysis, leaving only the new pass in the folder', async () => {
+    const work = join(dir, 'rate')
+    const job = { source: clip, workDir: work, tools: tools! }
+    const analysis = await analyseVideo(job)
+    await extractFrames(job, analysis, 2)
+    const frames = await extractFrames(job, analysis, 1)
+    expect(frames.frameTimes).toEqual([0, 1, 2, 3, 3.917, 4.833, 5.75])
+    expect(frames.sheets).toHaveLength(1)
+    expect(readdirSync(join(work, 'frames')).filter((f) => f.endsWith('.png'))).toHaveLength(7)
   }, 30_000)
 
   it('stops at once when cancelled', async () => {

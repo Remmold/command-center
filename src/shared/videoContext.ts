@@ -1,6 +1,10 @@
 /** Turning a video into what Claude can read: key frames tiled into contact sheets, and a timestamped transcript. */
 
 export const MAX_FRAMES = 24
+/** With a frame rate set, at most this many frames: 34 sheets, about 52k tokens and 10 MB. */
+export const MAX_RATE_FRAMES = 300
+/** Share of the cap the evenly spaced frames may fill, leaving room for scene changes. */
+const RATE_FILL = 0.8
 /** Seeking to the very end yields no frame, so the last frame is taken this much before it. */
 const END_MARGIN = 0.25
 
@@ -9,6 +13,8 @@ export interface FramePlanInput {
   /** Where ffmpeg's scene detection saw a cut, in seconds. */
   sceneTimes: readonly number[]
   maxFrames?: number
+  /** A frame at least this often, up to `MAX_RATE_FRAMES`; unset keeps to `maxFrames`. */
+  fps?: number
 }
 
 const round = (t: number): number => Math.round(t * 1000) / 1000
@@ -21,17 +27,24 @@ function spread<T>(items: readonly T[], count: number): T[] {
   return Array.from({ length: count }, (_, i) => items[Math.round((i * (items.length - 1)) / (count - 1))])
 }
 
+/** The longest stretch without a frame at `fps`: one frame's time, or longer where the cap would be passed. */
+export function frameInterval(duration: number, fps: number): number {
+  return Math.max(1 / fps, duration / (MAX_RATE_FRAMES * RATE_FILL))
+}
+
 /**
  * The times to take frames at: the first and last frame, every scene change at least a minimum spacing apart, and
  * evenly spaced frames in any long stretch without a cut (so a static video gets evenly spaced frames). Capped,
- * dropping filler frames before scene changes.
+ * dropping filler frames before scene changes. With `fps`, no stretch goes longer than `frameInterval`.
  */
-export function planFrames({ duration, sceneTimes, maxFrames = MAX_FRAMES }: FramePlanInput): number[] {
+export function planFrames({ duration, sceneTimes, maxFrames: limit = MAX_FRAMES, fps }: FramePlanInput): number[] {
+  const rated = fps !== undefined && fps > 0
+  const maxFrames = rated ? MAX_RATE_FRAMES : limit
   if (!(duration > 0) || maxFrames < 1) return [0]
   const last = Math.max(0, duration - Math.min(END_MARGIN, duration / 4))
   if (last < 0.1 || maxFrames === 1) return [0]
-  const spacing = Math.max(1, duration / (maxFrames * 2))
-  const maxGap = Math.max(duration / 8, spacing * 2)
+  const spacing = rated ? frameInterval(duration, fps) / 2 : Math.max(1, duration / (maxFrames * 2))
+  const maxGap = rated ? spacing * 2 : Math.max(duration / 8, spacing * 2)
 
   const scenes: number[] = []
   for (const t of [...sceneTimes].sort((a, b) => a - b)) {
