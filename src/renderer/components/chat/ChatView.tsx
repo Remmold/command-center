@@ -61,6 +61,7 @@ import { ModelPicker } from './ModelPicker'
 import { EffortPicker } from './EffortPicker'
 import { ContextPie } from './ContextPie'
 import { ContextDialog } from './ContextDialog'
+import { McpDialog } from './McpDialog'
 import { contextIndicator, parseContextUsage, type ContextUsage } from './contextUsage'
 import type { LocalAction, OpenTarget } from './slashMenuModel'
 import { useUsagePopoverStore } from '../../state/usagePopoverStore'
@@ -197,6 +198,8 @@ export const ChatView = memo(function ChatView({
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null)
   const [contextOpen, setContextOpen] = useState(false)
   const closeContext = useCallback(() => setContextOpen(false), [])
+  const [mcpOpen, setMcpOpen] = useState(false)
+  const closeMcp = useCallback(() => setMcpOpen(false), [])
   const [initCommandNames, setInitCommandNames] = useState<string[]>([])
   const [modelMenuSignal, setModelMenuSignal] = useState(0)
   const sessionInit = useSessionInit(paneId)
@@ -576,6 +579,7 @@ export const ChatView = memo(function ChatView({
   const openTarget = (target: OpenTarget): void => {
     if (target === 'model') setModelMenuSignal((n) => n + 1)
     else if (target === 'usage') useUsagePopoverStore.getState().open()
+    else if (target === 'mcp') setMcpOpen(true)
     else setContextOpen(true)
   }
 
@@ -586,6 +590,12 @@ export const ChatView = memo(function ChatView({
       if (!(await ensureStarted())) return { ok: false, error: NOT_RUNNING }
       return control('remote_control', { enabled })
     })
+
+  /** `mcp_*` requests only reach a running CLI, so the MCP dialog starts the chat's process if needed. */
+  const mcpControl = useStableCallback(async (subtype: string, fields?: Record<string, unknown>) => {
+    if (!(await ensureStarted())) return { ok: false as const, error: NOT_RUNNING }
+    return control(subtype, fields)
+  })
 
   const runAction = (id: string): void => {
     if (id === REMOTE_CONTROL_COMMAND) void toggleRemoteControl()
@@ -890,6 +900,7 @@ export const ChatView = memo(function ChatView({
         onShiftTab={onShiftTab}
       />
       {contextOpen && <ContextDialog paneId={paneId} onClose={closeContext} />}
+      {mcpOpen && <McpDialog control={mcpControl} onClose={closeMcp} />}
     </div>
   )
 })
