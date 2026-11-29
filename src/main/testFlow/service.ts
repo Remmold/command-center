@@ -1,6 +1,7 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
 import { IPC } from '../../shared/ipc-channels'
-import type { TestFlowView } from '../../shared/testFlow'
+import type { TestFlowDeleteResult, TestFlowView } from '../../shared/testFlow'
+import { deleteTestFlow } from './deleteFlow'
 import { getMainWindow } from '../window'
 import { openTestFlowWindow, publishTestFlowFocus, testFlowFocus } from './popOut'
 import { readTestFlow } from './reader'
@@ -67,6 +68,10 @@ export function registerTestFlowIpc(): () => void {
   ipcMain.handle(IPC.TEST_FLOW_FOLDER_GET, () => readTestFlowsFolder())
   ipcMain.handle(IPC.TEST_FLOW_FOLDER_SET, (_e, folder: string) => writeTestFlowsFolder(folder))
   ipcMain.handle(IPC.TEST_FLOW_POP_OUT, () => openTestFlowWindow())
+  ipcMain.handle(IPC.TEST_FLOW_DELETE, async (_e, path: unknown): Promise<TestFlowDeleteResult> => {
+    if (typeof path !== 'string' || path.length > MAX_PATH_LENGTH) return { refused: 'No test flow given.' }
+    return deleteTestFlow(await readTestFlowsFolder(), path)
+  })
   ipcMain.on(IPC.TEST_FLOW_PUBLISH, (event, focus: unknown) => {
     if (event.sender === getMainWindow()?.webContents) publishTestFlowFocus(focus)
   })

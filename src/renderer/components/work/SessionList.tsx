@@ -4,7 +4,7 @@ import { AccentDot } from '../ui/AccentDot'
 import { useMinuteClock } from '../../hooks/useMinuteClock'
 import { useUsageEntries } from '../../state/useUsageEntries'
 import { useMenu } from '../../hooks/useMenu'
-import { ChevronLeft, Columns2, FolderInput, FolderPlus, History, MoreHorizontal, PanelLeftClose, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ChevronLeft, Columns2, FolderInput, FolderPlus, History, MoreHorizontal, PanelLeftClose, Pencil, Plus, Send, Trash2, X } from 'lucide-react'
 import { SESSION_LIST_SHORTCUT } from '../../hooks/useKeyboardShortcuts'
 import { useSessionListStore } from '../../state/sessionListStore'
 import {
@@ -28,6 +28,7 @@ import { headerUsage, type HeaderTone } from '../../state/usageModel'
 import { useChatPairStore } from '../../state/chatPairStore'
 import { usePaneProcesses, useProcessServers } from '../../state/backgroundProcessesStore'
 import { runningProcesses } from '../../../shared/backgroundProcesses'
+import { SendToSessionsDialog } from './SendToSessionsDialog'
 import { pickPastSession, pickProject } from '../../state/launcherStore'
 import { closeSession } from '../../state/sessionNavigation'
 import { renameHostedSession } from '../../state/sessionTitleSync'
@@ -409,6 +410,7 @@ function NewGroupButton({ accounts, onPick }: { accounts: AccountSection['accoun
 
 function ListMenu() {
   const menu = useMenu()
+  const [sending, setSending] = useState(false)
   return (
     <>
       <IconButton ref={menu.setAnchor} onClick={menu.toggle} label="Session list actions">
@@ -425,8 +427,18 @@ function ListMenu() {
               pickPastSession()
             }}
           />
+          <MenuItem
+            icon={Send}
+            label="Send to sessions…"
+            description="One prompt to several running sessions"
+            onClick={() => {
+              menu.close()
+              setSending(true)
+            }}
+          />
         </PopoverMenu>
       </Popover>
+      {sending && <SendToSessionsDialog onClose={() => setSending(false)} />}
     </>
   )
 }

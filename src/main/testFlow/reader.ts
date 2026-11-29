@@ -109,12 +109,12 @@ async function newestIn(dir: string): Promise<string | null> {
 /** One candidate: an `.md` as its `.html` twin when there is one. */
 async function readOne(folder: string, path: string, twinPath: string): Promise<TestFlowView> {
   const page = await fileInFolder(folder, twinPath)
-  if (page) return { kind: 'html', name: basename(twinPath), url: pageUrl(folder, twinPath, page.mtimeMs) }
+  if (page) return { kind: 'html', name: basename(twinPath), url: pageUrl(folder, twinPath, page.mtimeMs), path }
   if (twinPath === path) return NOT_FOUND
   const doc = await fileInFolder(folder, path)
   if (!doc || doc.size > MAX_MARKDOWN_BYTES) return NOT_FOUND
   const text = await fs.readFile(doc.path, 'utf8').catch(() => null)
-  return text === null ? NOT_FOUND : { kind: 'md', name: basename(path), text }
+  return text === null ? NOT_FOUND : { kind: 'md', name: basename(path), text, path }
 }
 
 /** What the Test tab shows for the finder's candidates: the first that exists; paths outside the folder are refused. */

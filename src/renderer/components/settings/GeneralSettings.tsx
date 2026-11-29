@@ -15,6 +15,8 @@ import { useSpeechModelStore } from '../../state/speechModelStore'
 import { SPEECH_MODEL, type SpeechModelStatus } from '../../../shared/video'
 import { useTestFlowStore, useTestFlowsFolder } from '../../state/testFlowStore'
 import { DEFAULT_TEST_FLOWS_FOLDER } from '../../../shared/testFlow'
+import { MAX_QUICK_REPLIES, parseQuickReplies } from '../../state/quickReplies'
+import { TextArea } from '../ui/TextArea'
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / 1_000_000)} MB`
 
@@ -63,6 +65,29 @@ function VideoGroup() {
         runs on this computer with the {SPEECH_MODEL.label} model.
       </PageNote>
       <DetailRow label="Speech model" value={modelLabel(model)} />
+    </PageGroup>
+  )
+}
+
+function QuickRepliesGroup() {
+  const replies = useGeneralSettingsStore((s) => s.quickReplies)
+  const setReplies = useGeneralSettingsStore((s) => s.setQuickReplies)
+  return (
+    <PageGroup title="Quick replies">
+      <TextArea
+        label="Quick replies"
+        value={replies.join('\n')}
+        placeholder="continue"
+        onCommit={(text) => {
+          const kept = parseQuickReplies(text)
+          setReplies(kept)
+          return kept.join('\n')
+        }}
+      />
+      <PageNote>
+        One per line, up to {MAX_QUICK_REPLIES}. Each shows as a button above every chat&apos;s message box and sends its text in one click; while
+        Claude works it waits for the turn like a typed prompt. Leave it empty to hide the row.
+      </PageNote>
     </PageGroup>
   )
 }
@@ -183,6 +208,7 @@ export function GeneralSettings() {
             from now on.
           </PageNote>
         </PageGroup>
+        <QuickRepliesGroup />
         <TestFlowsGroup />
         <VideoGroup />
       </PageBody>

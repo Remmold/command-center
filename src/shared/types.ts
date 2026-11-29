@@ -7,7 +7,7 @@ import type { Model3dActionResult, Model3dOpenResult, Model3dView } from './mode
 import type { ApprovalReply, ApprovalRequest, ApprovalSettled } from './approval'
 import type { ObservedTurn } from './takeOver'
 import type { MediaFile } from './media'
-import type { TestFlowFocus, TestFlowView } from './testFlow'
+import type { TestFlowDeleteResult, TestFlowFocus, TestFlowView } from './testFlow'
 import type { ZoomStep } from './zoom'
 import type { LocalServer } from './localPorts'
 import type { SidebarLayout } from './sidebarGroups'
@@ -439,6 +439,8 @@ export interface UpdateStatus {
   afterUpdate: boolean
   /** Restart by itself to install once nothing has been busy for a while; off waits for a click or the next quit. */
   autoRestart: boolean
+  /** A restart asked for once no chat is busy, still waiting; off after it goes or is called off. */
+  restartWhenIdle: boolean
 }
 
 export type RestartReply = { kind: 'none' } | { kind: 'restart' } | { kind: 'confirm'; busy: string[] }
@@ -615,6 +617,8 @@ export interface RendererApi {
     setFolder: (folder: string) => Promise<string>
     /** Opens the pop-out test-flow window, or brings it to the front. */
     popOut: () => Promise<void>
+    /** Deletes a passed flow's .md, .html twin and results; only in the test-flows folder, never a command list. */
+    deletePassed: (path: string) => Promise<TestFlowDeleteResult>
     /** The main window tells main which session's test flow the pop-out follows; other windows are ignored. */
     publish: (focus: TestFlowFocus) => void
     /** The last published focus, null before the first. */
@@ -767,6 +771,7 @@ export interface RendererApi {
     /** Restart to update; `force` answers the busy question. */
     restart: (force: boolean) => Promise<RestartReply>
     setAutoRestart: (on: boolean) => Promise<void>
+    restartWhenIdle: (on: boolean) => Promise<void>
     onChanged: (cb: (status: UpdateStatus) => void) => () => void
   }
 }

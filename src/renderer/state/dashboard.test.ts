@@ -155,6 +155,39 @@ describe('dashboard: live session snippet', () => {
   })
 })
 
+describe('dashboard: your turn steps', () => {
+  const reply = 'Fixed it.\n\n### TL;DR — your turn\n\n1. Restart `pnpm dev`\n2. Open the Board'
+
+  it('are the last reply’s TL;DR steps, for Your turn sessions only', () => {
+    const d = dashboard(
+      input({
+        hosted: [hosted('turn', 'turn'), hosted('appr', 'approval'), hosted('run', 'running')],
+        statuses: [status('turn', 'your-turn', 30), status('appr', 'needs-approval', 20), status('run', 'running', 10)],
+        chatItems: { turn: [assistant('t', text(reply))], appr: [assistant('a', text(reply))], run: [assistant('r', text(reply))] }
+      })
+    )
+    const turnKey = d.needsYou.find((r) => r.title === 'turn')!.key
+    expect(d.steps).toEqual({ [turnKey]: ['Restart pnpm dev', 'Open the Board'] })
+    expect(d.live.map((c) => [c.row.title, c.steps])).toEqual([
+      ['turn', ['Restart pnpm dev', 'Open the Board']],
+      ['approval', []],
+      ['running', []]
+    ])
+  })
+
+  it('are absent when the last reply has no TL;DR box, even if an earlier one did', () => {
+    const d = dashboard(
+      input({
+        hosted: [hosted('turn', 'turn')],
+        statuses: [status('turn', 'your-turn', 30)],
+        chatItems: { turn: [assistant('old', text(reply)), user('u', 'done'), assistant('new', text('All good, nothing to do.'))] }
+      })
+    )
+    expect(d.steps).toEqual({})
+    expect(d.live[0].steps).toEqual([])
+  })
+})
+
 describe('dashboard: usage per account', () => {
   it('has one row per profile with the same windows the strip shows', () => {
     const d = dashboard(

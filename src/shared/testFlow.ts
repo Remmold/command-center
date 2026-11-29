@@ -122,8 +122,14 @@ export interface TestFlowFocus {
 /** The query flag that loads the renderer as the pop-out test-flow window. */
 export const TEST_FLOW_WINDOW_QUERY = { mode: 'test-flow' } as const
 
-/** What the Test tab shows for a picked file; `name` is the file shown, the twin when there is one. */
-export type TestFlowView = { found: false; kind?: never } | { kind: 'html'; name: string; url: string } | { kind: 'md'; name: string; text: string }
+/** What the Test tab shows for a picked file; `name` is the file shown, the twin when there is one, and `path` the flow it came from. */
+export type TestFlowView =
+  | { found: false; kind?: never }
+  | { kind: 'html'; name: string; url: string; path: string }
+  | { kind: 'md'; name: string; text: string; path: string }
+
+/** What deleting a passed test flow did: the file names removed, or why nothing was. */
+export type TestFlowDeleteResult = { deleted: string[] } | { refused: string }
 
 /** The repo name a workspace's test flow is named after: its repo identity's, else its folder's. */
 export function repoNameFor(workspaces: readonly { path: string; repoName: string }[], cwd: string | undefined): string {

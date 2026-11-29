@@ -44,9 +44,17 @@ function ProjectPicker({ start }: { start: PickerStep }) {
   const [step, setStep] = useState<PickerStep>(start)
   const [takingOver, setTakingOver] = useState<TakeOverTarget | null>(null)
   const close = useLauncherStore((s) => s.close)
+  const draft = useLauncherStore((s) => s.draft)
   const workspace = useWorkspacesStore((s) => (step.kind === 'sessions' ? s.workspaces.find((w) => w.id === step.workspaceId) : undefined))
 
   const run = (action: FinalAction) => {
+    // A draft is for a new session, so picking its workspace starts one at once instead of listing past sessions.
+    if (draft !== null && action.kind === 'open-project') {
+      close()
+      const target = workspaceById(action.workspaceId)
+      if (target) startSession(target, { draft })
+      return
+    }
     if (action.kind === 'open-project') {
       setStep({ kind: 'sessions', workspaceId: action.workspaceId })
       return
@@ -58,7 +66,7 @@ function ProjectPicker({ start }: { start: PickerStep }) {
     close()
     const target = workspaceById(action.workspaceId)
     if (!target) return
-    if (action.kind === 'new-chat') startSession(target)
+    if (action.kind === 'new-chat') startSession(target, draft !== null ? { draft } : undefined)
     else if (action.kind === 'resume' || !openSession(action.paneId)) void resumeSession(target, action.session)
     else useRecentProjectsStore.getState().touch(target.id)
   }
@@ -84,7 +92,7 @@ function ProjectPicker({ start }: { start: PickerStep }) {
   if (step.kind === 'sessions' && workspace) {
     return <SessionsStep key={workspace.id} step={step} workspace={workspace} onBack={() => setStep(stepBack(step))} onRun={run} onClose={close} />
   }
-  return <ProjectsStep onRun={run} onClose={close} />
+  return <ProjectsStep onRun={run} onClose={close} forDraft={draft !== null} />
 }
 
 interface StepProps {
@@ -92,7 +100,7 @@ interface StepProps {
   onClose: () => void
 }
 
-function ProjectsStep({ onRun, onClose }: StepProps) {
+function ProjectsStep({ onRun, onClose, forDraft = false }: StepProps & { forDraft?: boolean }) {
   const workspaces = useWorkspacesStore((s) => s.workspaces)
   const identities = useRepoIdentitiesStore((s) => s.identities)
   const recent = useRecentProjectsStore((s) => s.recent)
@@ -127,8 +135,8 @@ function ProjectsStep({ onRun, onClose }: StepProps) {
 
   return (
     <QuickPick
-      label="Open a workspace"
-      placeholder="Type to find a workspace"
+      label={forDraft ? 'Start a session with this in' : 'Open a workspace'}
+      placeholder={forDraft ? 'Type to find the workspace for the new session' : 'Type to find a workspace'}
       query={query}
       onQueryChange={setQuery}
       items={items}

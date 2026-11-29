@@ -5,6 +5,8 @@ import { sessionList, type HostedRow, type SessionGroupId, type SessionListInput
 import type { ProfileUsage } from '../../shared/types'
 import { usageEntries, type UsageEntriesInput, type UsageEntry } from './usageModel'
 import { accountOf, accountRank, repoAccounts, type Account } from './accounts'
+import { plainText } from './plainText'
+import { yourTurnSteps } from './yourTurn'
 
 export interface ObservedTail {
   workspaceId: string
@@ -33,6 +35,8 @@ export interface LiveCard {
   lastEventAt: number
   /** The last assistant text as one plain-text line; null when there is none to show. */
   snippet: string | null
+  /** A Your turn session's "TL;DR — your turn" steps from its last reply; empty otherwise. */
+  steps: readonly string[]
 }
 
 export interface Dashboard {
@@ -44,35 +48,33 @@ export interface Dashboard {
   usage: UsageEntry[]
   /** Account label by row key (session rows and Now building rows); empty with a single account. */
   accountTags: Readonly<Record<string, string>>
+  /** The "TL;DR — your turn" steps of each Your turn session in Needs you, by row key; absent when there are none. */
+  steps: Readonly<Record<string, readonly string[]>>
 }
 
 const SNIPPET_MAX = 300
 
-export function plainText(markdown: string): string {
-  return markdown
-    .replace(/^\s*(```|~~~).*$/gm, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(#{1,6}|>+)\s*/gm, '')
-    .replace(/^\s*([-*+]|\d+[.)])\s+/gm, '')
-    .replace(/\*\*|__|~~|`/g, '')
-    .replace(/(^|\W)[*_](\S(?:.*?\S)?)[*_](?=\W|$)/g, '$1$2')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function lastAssistantText(items: readonly ChatItem[] = []): string | null {
+function lastAssistantMarkdown(items: readonly ChatItem[] = []): string | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]
     if (item.kind !== 'assistant') continue
-    const text = plainText(
-      item.content
-        .filter((b): b is { type: 'text'; text: string } => b.type === 'text' && typeof b.text === 'string')
-        .map((b) => b.text)
-        .join('\n')
-    )
-    if (text) return text.length > SNIPPET_MAX ? `${text.slice(0, SNIPPET_MAX)}…` : text
+    const markdown = item.content
+      .filter((b): b is { type: 'text'; text: string } => b.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text)
+      .join('\n')
+    if (plainText(markdown)) return markdown
   }
   return null
+}
+
+function snippetOf(markdown: string | null): string | null {
+  if (markdown === null) return null
+  const text = plainText(markdown)
+  return text.length > SNIPPET_MAX ? `${text.slice(0, SNIPPET_MAX)}…` : text
+}
+
+function stepsOf(row: SessionRow, markdown: string | null): readonly string[] {
+  return row.kind === 'hosted' && row.status === 'your-turn' && markdown !== null ? yourTurnSteps(markdown) : []
 }
 
 function itemsOf(row: SessionRow, input: DashboardInput): readonly ChatItem[] | undefined {
@@ -82,10 +84,12 @@ function itemsOf(row: SessionRow, input: DashboardInput): readonly ChatItem[] | 
 }
 
 function liveCard(row: SessionRow, input: DashboardInput): LiveCard {
+  const markdown = lastAssistantMarkdown(itemsOf(row, input))
   return {
     row,
     lastEventAt: row.kind === 'hosted' ? row.statusSince : row.lastActivityAt,
-    snippet: lastAssistantText(itemsOf(row, input))
+    snippet: snippetOf(markdown),
+    steps: stepsOf(row, markdown)
   }
 }
 
@@ -154,6 +158,12 @@ export function dashboard(input: DashboardInput): Dashboard {
     drawer,
     nowBuilding: nowBuildingByAccount,
     usage: usageEntries({ profiles: input.profiles, usage: input.usage, activeProfileId: null, now: input.now }),
+    steps: Object.fromEntries(
+      needsYou.flatMap((row) => {
+        const steps = stepsOf(row, lastAssistantMarkdown(itemsOf(row, input)))
+        return steps.length > 0 ? [[row.key, steps]] : []
+      })
+    ),
     accountTags: accountTagsOf([...needsYou, ...live.map((c) => c.row), ...(drawer ? [drawer] : [])], nowBuildingByAccount, accounts, byRepo)
   }
 }

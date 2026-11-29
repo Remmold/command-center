@@ -8,16 +8,24 @@ interface LauncherState {
   opened: PickerStep | null
   /** Bumped on every open, so reopening at the same step starts afresh. */
   openCount: number
-  open: (step: PickerStep) => void
+  /** Text the new session's message box starts with; set only by Start a session with this. */
+  draft: string | null
+  open: (step: PickerStep, draft?: string) => void
   close: () => void
 }
 
 export const useLauncherStore = create<LauncherState>((set) => ({
   opened: null,
   openCount: 0,
-  open: (step) => set((s) => ({ opened: step, openCount: s.openCount + 1 })),
-  close: () => set({ opened: null })
+  draft: null,
+  open: (step, draft) => set((s) => ({ opened: step, openCount: s.openCount + 1, draft: draft ?? null })),
+  close: () => set({ opened: null, draft: null })
 }))
+
+/** Start a session with this: the project list; the picked workspace's new session has `text` in its message box, unsent. */
+export function pickProjectWithDraft(text: string): void {
+  useLauncherStore.getState().open({ kind: 'projects' }, text)
+}
 
 /** + New session and Ctrl+T: the project list. */
 export function pickProject(): void {

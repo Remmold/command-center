@@ -142,7 +142,7 @@ test.describe('zoom and auto-update', () => {
         await page.keyboard.press('Escape')
       })
 
-      await test.step('an update that arrives mid-turn waits for the chat; once it is idle the restart is requested after the timer', async () => {
+      await test.step('an update that arrives mid-turn waits for the chat; Restart when they’re done waits too, and once it is idle the restart is requested', async () => {
         const pill = page.getByRole('button', { name: 'Restart to update' })
         await startSession(again)
         await send(page, 'run the long job')
@@ -162,9 +162,15 @@ test.describe('zoom and auto-update', () => {
         await expect(dialog).toHaveCount(0)
         expect(await restartRequests(app)).toBe(0)
 
+        await pill.click()
+        await dialog.getByRole('button', { name: 'Restart when they’re done' }).click()
+        const waiting = page.getByRole('button', { name: 'Restart when idle' })
+        await expect(waiting).toBeVisible()
+        await page.waitForTimeout(2500)
+        expect(await restartRequests(app)).toBe(0)
+
         await chatPane(page).getByRole('button', { name: 'Stop' }).click()
         await expect(page.getByText('Interrupted', { exact: true })).toBeVisible()
-        await expect(pill).toBeVisible()
         await expect.poll(() => restartRequests(app), { timeout: 10_000 }).toBe(1)
       })
     }

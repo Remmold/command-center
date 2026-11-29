@@ -195,6 +195,7 @@ const api: RendererApi = {
     folder: () => ipcRenderer.invoke(IPC.TEST_FLOW_FOLDER_GET),
     setFolder: (folder) => ipcRenderer.invoke(IPC.TEST_FLOW_FOLDER_SET, folder),
     popOut: () => ipcRenderer.invoke(IPC.TEST_FLOW_POP_OUT),
+    deletePassed: (path: string) => ipcRenderer.invoke(IPC.TEST_FLOW_DELETE, path),
     publish: (focus) => ipcRenderer.send(IPC.TEST_FLOW_PUBLISH, focus),
     focus: () => ipcRenderer.invoke(IPC.TEST_FLOW_FOCUS_GET),
     onFocus: (cb) => {
@@ -396,6 +397,7 @@ const api: RendererApi = {
     check: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
     restart: (force: boolean) => ipcRenderer.invoke(IPC.UPDATE_RESTART, force),
     setAutoRestart: (on: boolean) => ipcRenderer.invoke(IPC.UPDATE_SET_AUTO_RESTART, on),
+    restartWhenIdle: (on: boolean) => ipcRenderer.invoke(IPC.UPDATE_RESTART_WHEN_IDLE, on),
     onChanged: (cb) => {
       const handler = (_e: IpcRendererEvent, status: UpdateStatus) => cb(status)
       ipcRenderer.on(IPC.UPDATE_CHANGED, handler)
