@@ -1,36 +1,48 @@
 import { useMemo } from 'react'
 import { adoptOutcomeMessage } from '../../../shared/adoptWork'
 import { housekeepingOutcomeMessage } from '../../../shared/housekeeping'
-import { mainChatCardStates } from '../../../shared/mainChatActions'
+import { actionStates } from '../../../shared/actionBlocks'
+import { SESSION_ACTION_BLOCKS } from '../../../shared/freshSession'
+import { ACTION_BLOCKS, mainChatCardStates } from '../../../shared/mainChatActions'
+import { MAIN_CHAT_PANE_ID } from '../../../shared/mainChat'
 import { featureNamed } from '../../../shared/openSession'
 import { workspaceOptions } from '../../../shared/workspaceLabel'
 import { MAIN_CHAT_OUTCOME } from '../../state/actionOutcome'
 import { useDoneActionsStore } from '../../state/doneActionsStore'
 import { submitFeatureMessage } from '../../state/featureMessages'
+import { startFreshSession } from '../../state/freshSession'
 import { adoptOpenWork, featureSessionProblem, goProposal, openFeatureSession, useFeaturesStore } from '../../state/featuresStore'
 import { goOutcome, settleOutcome } from '../../state/proposalGo'
 import { useRepoIdentitiesStore } from '../../state/repoIdentitiesStore'
 import { useWorkspacesStore } from '../../state/workspacesStore'
 import type { ChatItem } from './types'
-import type { ActionHost } from './toolContext'
+import type { ActionHost, SessionHost } from './toolContext'
 
-/** What draws the main chat's action blocks as cards; undefined in every other chat, which shows them as text. */
-export function useActionHost(items: ChatItem[], busy: boolean, enabled: boolean): ActionHost | undefined {
+/** What draws a chat's action blocks as cards: the session host in every chat, and the main chat's full host in the main chat alone. */
+export function useActionHost(items: ChatItem[], busy: boolean, paneId: string | undefined): { actions: ActionHost | undefined; session: SessionHost | undefined } {
+  const enabled = paneId === MAIN_CHAT_PANE_ID
+  const hosted = paneId !== undefined
+  const sessionStates = useMemo(
+    () => (hosted && !enabled ? actionStates(items, !busy, SESSION_ACTION_BLOCKS, { featureNames: [] }) : null),
+    [hosted, enabled, items, busy]
+  )
   const features = useFeaturesStore((s) => s.features)
   const workspaces = useWorkspacesStore((s) => s.workspaces)
   const done = useDoneActionsStore((s) => s.keys)
   const identities = useRepoIdentitiesStore((s) => s.identities)
   const options = useMemo(() => (enabled ? workspaceOptions(workspaces, identities) : []), [enabled, workspaces, identities])
   const featureNames = useMemo(() => features.map((f) => f.name), [features])
-  return useMemo(() => {
-    if (!enabled) return undefined
+  const actions = useMemo((): ActionHost | undefined => {
+    if (!enabled || paneId === undefined) return undefined
     const states = mainChatCardStates(items, !busy, { featureNames }, done)
     // Only a live card acts: the click on it is the one consent, and a card gone read-only meanwhile does nothing.
     const live = (key: string): boolean => states.get(key) === 'live'
     const remember = (key: string): void => useDoneActionsStore.getState().remember(key)
     const labelOf = (workspaceId: string, fallback: string): string => options.find((o) => o.id === workspaceId)?.label ?? fallback
     return {
+      kinds: ACTION_BLOCKS,
       states,
+      freshSession: freshSessionHost(paneId, live),
       options,
       features,
       featureNames,
@@ -101,5 +113,18 @@ export function useActionHost(items: ChatItem[], busy: boolean, enabled: boolean
         }
       }
     }
-  }, [enabled, items, busy, features, featureNames, done, options])
+  }, [enabled, paneId, items, busy, features, featureNames, done, options])
+  const session = useMemo((): SessionHost | undefined => {
+    if (actions || paneId === undefined || !sessionStates) return actions
+    return { kinds: SESSION_ACTION_BLOCKS, states: sessionStates, freshSession: freshSessionHost(paneId, (key) => sessionStates.get(key) === 'live') }
+  }, [actions, sessionStates, paneId])
+  return { actions, session }
 }
+
+const freshSessionHost = (paneId: string, live: (key: string) => boolean): SessionHost['freshSession'] => ({
+  accept: async (key, block) => {
+    if (!live(key)) return undefined
+    startFreshSession(paneId, block.message)
+    return null
+  }
+})

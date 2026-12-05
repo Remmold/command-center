@@ -81,8 +81,8 @@ export interface JustStarted {
   workspace: string
 }
 
-/** The first prompt: where the digest is, and, after a Go, which feature was just started. */
-export function mainChatFirstPrompt(digestFile: string, justStarted?: JustStarted): string {
+/** The first prompt: where the digest is, and, after a Go, which feature was just started; after an accepted fresh session, the message the user's previous chat handed over. */
+export function mainChatFirstPrompt(digestFile: string, justStarted?: JustStarted, handoff?: string): string {
   return [
     'You are the main chat of Command Center. Your instructions describe your role: plan with the user, read their workspaces to ground each plan, and act through the cards your action blocks become.',
     `The feature digest, kept current by the app, is at ${digestFile}. Read it before answering: its Workspaces section names every workspace with its folder, and each feature has a Read: line naming its .scratch folder with its spec, tickets and progress notes.`,
@@ -90,7 +90,8 @@ export function mainChatFirstPrompt(digestFile: string, justStarted?: JustStarte
       ? [
           `Just started: the feature ${justStarted.name} in workspace ${justStarted.workspace}, from the plan agreed in the previous main chat. Its starting brief holds that plan, and it continues in its own session, which the Open session button at the top of this chat opens. Tell the user in one line where to continue.`
         ]
-      : [])
+      : []),
+    ...(handoff ? ['The user accepted a fresh session. Their first message, written by the previous chat:', handoff] : [])
   ].join('\n')
 }
 

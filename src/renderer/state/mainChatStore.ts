@@ -74,16 +74,17 @@ export function rememberMainChatSession(paneId: string, claudeSessionId: string)
 }
 
 /**
- * Starts the main chat on a new Claude session; after a Go, its first prompt names the feature just started. A hosted chat
+ * Starts the main chat on a new Claude session; after a Go, its first prompt names the feature just started, and after an
+ * accepted fresh session it carries that session's handoff message. A hosted chat
  * restarts in place, keeping its pane (ADR 0004): it stops its process first, so no late event from the old one saves the
  * old id back, and only then is the stored id forgotten. A chat not hosted starts fresh when next opened.
  */
-export async function resetMainChat(justStarted?: JustStarted): Promise<void> {
+export async function resetMainChat(justStarted?: JustStarted, handoff?: string): Promise<void> {
   const prepare = async (): Promise<AppPrompt> => {
     const info = await window.api.mainChat.reset(justStarted)
     useMainChatStore.setState({ info })
     useDoneActionsStore.getState().forget()
-    return appPrompt('main-chat', mainChatFirstPrompt(info.digestFile, info.justStarted), MAIN_CHAT_TITLE)
+    return appPrompt('main-chat', mainChatFirstPrompt(info.digestFile, info.justStarted, handoff), MAIN_CHAT_TITLE)
   }
   if (isHosted()) useFreshStartStore.getState().request(MAIN_CHAT_PANE_ID, { prepare })
   else await prepare()

@@ -89,6 +89,7 @@ import { model3dSessionEnv } from './model3d/run'
 import type { Model3dService } from './model3d/service'
 import { realPathFrom } from './features/realPath'
 import { createMainChatStore } from './features/mainChatStore'
+import { SESSION_INSTRUCTIONS } from '../shared/freshSession'
 import { MAIN_CHAT_PANE_ID, mainChatLaunch, mainChatReply, type JustStarted, type MainChatInfo, type MainChatScope, type MemoryFolder } from '../shared/mainChat'
 import { setScreenFocus } from './sessions/screenFocus'
 import {
@@ -850,7 +851,7 @@ export function registerIpc({ repoIdentities, startWithWindows, model3d }: IpcDe
     const allowed = await readPromptSuggestionsAllowed(join((await profiles.get(profileId)).configDir, 'settings.json'))
     const promptSuggestions = options.promptSuggestions !== false && allowed
     const profileEnv = { ...env, ...model3dSessionEnv(model3dJobsFolder(), options.paneId) }
-    const started = claudeManager.start({ ...options, promptSuggestions, profileEnv, profileId, teleported })
+    const started = claudeManager.start({ ...options, promptSuggestions, profileEnv, profileId, teleported, extraArgs: [`--append-system-prompt=${SESSION_INSTRUCTIONS}`] })
     return started.ok ? { ...started, profileId: claudeManager.profileOf(options.paneId) } : started
   })
   const isFolder = (path: string): Promise<boolean> => fs.stat(path).then((s) => s.isDirectory(), () => false)

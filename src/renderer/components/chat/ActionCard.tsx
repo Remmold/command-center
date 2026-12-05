@@ -1,13 +1,14 @@
 import type { ComponentType } from 'react'
-import { ACTION_NOT_UNDERSTOOD, actionKey, actionSegments, type ActionState } from '../../../shared/actionBlocks'
+import { ACTION_NOT_UNDERSTOOD, actionKey, actionSegments, type ActionBlockKind, type ActionState } from '../../../shared/actionBlocks'
 import { ADOPT_TAG } from '../../../shared/adoptWork'
 import { PROPOSAL_NOT_UNDERSTOOD, PROPOSAL_TAG } from '../../../shared/featureProposal'
-import { ACTION_BLOCKS } from '../../../shared/mainChatActions'
+import { FRESH_SESSION_TAG } from '../../../shared/freshSession'
 import { HOUSEKEEPING_TAG } from '../../../shared/housekeeping'
 import { OPEN_SESSION_TAG } from '../../../shared/openSession'
 import { SEND_MESSAGE_TAG } from '../../../shared/sendMessage'
 import { Markdown } from '../ui/Markdown'
 import { AdoptWorkCard } from './AdoptWorkCard'
+import { FreshSessionCard } from './FreshSessionCard'
 import { HousekeepingCard } from './HousekeepingCard'
 import { OpenSessionCard } from './OpenSessionCard'
 import { ProposalCard } from './ProposalCard'
@@ -26,20 +27,21 @@ const CARDS: Record<string, CardView> = {
   [OPEN_SESSION_TAG]: { Card: OpenSessionCard, notUnderstood: ACTION_NOT_UNDERSTOOD },
   [ADOPT_TAG]: { Card: AdoptWorkCard, notUnderstood: ACTION_NOT_UNDERSTOOD },
   [SEND_MESSAGE_TAG]: { Card: SendMessageCard, notUnderstood: ACTION_NOT_UNDERSTOOD },
-  [HOUSEKEEPING_TAG]: { Card: HousekeepingCard, notUnderstood: ACTION_NOT_UNDERSTOOD }
+  [HOUSEKEEPING_TAG]: { Card: HousekeepingCard, notUnderstood: ACTION_NOT_UNDERSTOOD },
+  [FRESH_SESSION_TAG]: { Card: FreshSessionCard, notUnderstood: ACTION_NOT_UNDERSTOOD }
 }
 
 function ActionCard({ tag, fields, cardKey }: { tag: string; fields: Record<string, string>; cardKey: string }) {
-  const { actions } = useToolContext()
+  const { session } = useToolContext()
   const view = CARDS[tag]
-  return view ? <view.Card cardKey={cardKey} fields={fields} state={actions?.states.get(cardKey) ?? 'superseded'} /> : null
+  return view ? <view.Card cardKey={cardKey} fields={fields} state={session?.states.get(cardKey) ?? 'superseded'} /> : null
 }
 
-/** A reply's text with each action block drawn as a card; a block that did not parse stays text, with a note. */
-export function ActionBlocksText({ text, itemId, block }: { text: string; itemId: string; block: number }) {
+/** A reply's text with each action block of `kinds` drawn as a card; a block that did not parse stays text, with a note. */
+export function ActionBlocksText({ text, itemId, block, kinds }: { text: string; itemId: string; block: number; kinds: readonly ActionBlockKind[] }) {
   return (
     <>
-      {actionSegments(text, ACTION_BLOCKS).map((segment, s) => {
+      {actionSegments(text, kinds).map((segment, s) => {
         if (segment.kind === 'text') return <Markdown key={s} text={segment.text} />
         if (segment.kind === 'invalid') {
           return (

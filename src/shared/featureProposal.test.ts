@@ -55,7 +55,7 @@ describe('feature proposal parser', () => {
 
   it('holds the rules of every registered kind, every kind of the spec now built', () => {
     for (const kind of ACTION_BLOCKS) for (const line of kind.instructions) expect(MAIN_CHAT_INSTRUCTIONS).toContain(line)
-    expect(ACTION_BLOCKS.map((k) => k.tag)).toEqual(['feature-proposal', 'open-session', 'adopt-work', 'send-message', 'housekeeping'])
+    expect(ACTION_BLOCKS.map((k) => k.tag)).toEqual(['feature-proposal', 'open-session', 'adopt-work', 'send-message', 'housekeeping', 'fresh-session'])
   })
 })
 

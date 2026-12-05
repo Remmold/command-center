@@ -33,7 +33,6 @@ import { AnsweredQuestions } from './QuestionCard'
 import { questionOutcome } from './questionCardModel'
 import { QUESTION_TOOL, parseQuestions } from '../../../shared/approval'
 import { mentionsActionBlock } from '../../../shared/actionBlocks'
-import { ACTION_BLOCKS } from '../../../shared/mainChatActions'
 import { ActionBlocksText } from './ActionCard'
 import { appPromptLabel, type AppPromptKind } from '../../../shared/appPrompts'
 
@@ -228,12 +227,12 @@ interface BlockProps {
 }
 
 function ContentBlockView({ block, itemId, index, streaming, durationMs, thinkingTokens, stamp, footer }: BlockProps) {
-  const { actions } = useToolContext()
+  const { session } = useToolContext()
   if (block.type === 'text') {
     const text = (block as { text: string }).text
     return (
       <TimelineRow dot="neutral" stamp={stamp}>
-        {actions && mentionsActionBlock(text, ACTION_BLOCKS) ? <ActionBlocksText text={text} itemId={itemId} block={index} /> : <Markdown text={text} />}
+        {session && mentionsActionBlock(text, session.kinds) ? <ActionBlocksText text={text} itemId={itemId} block={index} kinds={session.kinds} /> : <Markdown text={text} />}
         {footer}
       </TimelineRow>
     )

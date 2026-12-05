@@ -3,11 +3,12 @@ import type { ToolPairs } from './toolCall'
 import type { ChatItem } from './types'
 import type { SubagentTasks } from './subagents'
 import type { BackgroundOutcome, ForegroundCalls } from './runInBackground'
-import type { ActionState } from '../../../shared/actionBlocks'
+import type { ActionBlockKind, ActionState } from '../../../shared/actionBlocks'
 import type { FeatureProposal, WorkspaceOption } from '../../../shared/featureProposal'
 import type { FeatureRecord } from '../../../shared/features'
 import type { AdoptBlock, AdoptPreflight } from '../../../shared/adoptWork'
 import type { HousekeepingCheck, HousekeepingRequest, HousekeepingRun } from '../../../shared/housekeeping'
+import type { FreshSessionBlock } from '../../../shared/freshSession'
 import type { SendMessageBlock } from '../../../shared/sendMessage'
 
 /** A hosted or followed session whose transcripts folder holds its subagents' own files. */
@@ -40,9 +41,19 @@ export interface BackgroundHost {
 /** What a card's button resolves with: why the action failed, null when it ran, or undefined when it did not run (one already under way). */
 export type ActionRun = Promise<string | null | undefined>
 
-/** The main chat only: how each card in its transcript stands, and each kind's preflight and action. */
-export interface ActionHost {
+/** Every chat: how each card in its transcript stands, and what the cards an ordinary session may write do. */
+export interface SessionHost {
+  /** The block kinds this chat's replies are drawn with. */
+  kinds: readonly ActionBlockKind[]
   states: ReadonlyMap<string, ActionState>
+  freshSession: {
+    /** Restarts this chat on a new Claude session and sends the block's message first; only a live card's click does. */
+    accept: (key: string, block: FreshSessionBlock) => ActionRun
+  }
+}
+
+/** The main chat only: the session host plus each other kind's preflight and action. */
+export interface ActionHost extends SessionHost {
   options: readonly WorkspaceOption[]
   features: readonly FeatureRecord[]
   /** The names of the existing features; a change means every live card's preflight is asked again. */
@@ -90,6 +101,7 @@ interface ToolContextValue {
   running: ReadonlySet<string>
   background?: BackgroundHost
   actions?: ActionHost
+  session?: SessionHost
 }
 
 const NO_PAIRS: ToolPairs = { resultFor: new Map(), isPaired: () => false }

@@ -2,12 +2,13 @@ import { actionStates, type ActionBlockKind, type ActionFacts, type ActionState 
 import type { ChatItem } from './chatItems'
 import { ADOPT_WORK_BLOCK } from './adoptWork'
 import { FEATURE_PROPOSAL_BLOCK } from './featureProposal'
+import { FRESH_SESSION_BLOCK } from './freshSession'
 import { HOUSEKEEPING_BLOCK } from './housekeeping'
 import { OPEN_SESSION_BLOCK } from './openSession'
 import { SEND_MESSAGE_BLOCK } from './sendMessage'
 
 /** Every block kind the main chat may write; each is drawn as a card, and only these kinds' rules reach its instructions. */
-export const ACTION_BLOCKS: readonly ActionBlockKind[] = [FEATURE_PROPOSAL_BLOCK, OPEN_SESSION_BLOCK, ADOPT_WORK_BLOCK, SEND_MESSAGE_BLOCK, HOUSEKEEPING_BLOCK]
+export const ACTION_BLOCKS: readonly ActionBlockKind[] = [FEATURE_PROPOSAL_BLOCK, OPEN_SESSION_BLOCK, ADOPT_WORK_BLOCK, SEND_MESSAGE_BLOCK, HOUSEKEEPING_BLOCK, FRESH_SESSION_BLOCK]
 
 /** How each card of the main chat's transcript stands; `done` holds the cards this app session carried out. */
 export const mainChatCardStates = (items: readonly ChatItem[], settled: boolean, facts: ActionFacts, done?: ReadonlySet<string>): Map<string, ActionState> =>

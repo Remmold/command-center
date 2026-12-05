@@ -903,7 +903,7 @@ export const ChatView = memo(function ChatView({
                     : 'idle — sending will start a new claude process'}
                 </ChatBanner>
               )}
-              <ChatItems items={items} cwd={cwd} streaming={inProgress} thinkingTokens={thinkingTokens} agents={agents} busy={turnActive} background={background} proposalCards={paneId === MAIN_CHAT_PANE_ID} />
+              <ChatItems items={items} cwd={cwd} streaming={inProgress} thinkingTokens={thinkingTokens} agents={agents} busy={turnActive} background={background} paneId={paneId} />
               {pendingApprovals.map((req) => (
                 <ApprovalPrompt key={req.requestId} request={req} autoAvailable={autoAvailable} onSetMode={setMode} />
               ))}
