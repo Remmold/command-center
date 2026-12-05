@@ -3,6 +3,8 @@ import type { ToolPairs } from './toolCall'
 import type { ChatItem } from './types'
 import type { SubagentTasks } from './subagents'
 import type { BackgroundOutcome, ForegroundCalls } from './runInBackground'
+import type { ActionBlockKind, ActionState } from '../../../shared/actionBlocks'
+import type { FreshSessionBlock } from '../../../shared/freshSession'
 
 /** A hosted or followed session whose transcripts folder holds its subagents' own files. */
 export interface TranscriptSource {
@@ -31,6 +33,20 @@ export interface BackgroundHost {
   move: (toolUseIds: readonly string[]) => Promise<BackgroundOutcome>
 }
 
+/** What a card's button resolves with: why the action failed, null when it ran, or undefined when it did not run. */
+export type ActionRun = Promise<string | null | undefined>
+
+/** How each card in a hosted chat's transcript stands, and what its cards do. */
+export interface SessionHost {
+  /** The block kinds this chat's replies are drawn with. */
+  kinds: readonly ActionBlockKind[]
+  states: ReadonlyMap<string, ActionState>
+  freshSession: {
+    /** Restarts this chat on a new Claude session and sends the block's message first; only a live card's click does. */
+    accept: (key: string, block: FreshSessionBlock) => ActionRun
+  }
+}
+
 interface ToolContextValue {
   pairs: ToolPairs
   cwd: string | undefined
@@ -42,6 +58,7 @@ interface ToolContextValue {
   /** Tool calls still waiting on their result while the turn runs. */
   running: ReadonlySet<string>
   background?: BackgroundHost
+  session?: SessionHost
 }
 
 const NO_PAIRS: ToolPairs = { resultFor: new Map(), isPaired: () => false }

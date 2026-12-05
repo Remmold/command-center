@@ -2,6 +2,7 @@ import { ipcMain, dialog, BrowserWindow, app, shell } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { IPC } from '../shared/ipc-channels'
+import { SESSION_INSTRUCTIONS } from '../shared/freshSession'
 import * as workspaces from './workspaces/store'
 import * as profiles from './profiles/store'
 import { createSidebarGroupsStore } from './sidebarGroups/store'
@@ -376,7 +377,7 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     const allowed = await readPromptSuggestionsAllowed(join((await profiles.get(profileId)).configDir, 'settings.json'))
     const promptSuggestions = options.promptSuggestions !== false && allowed
     const profileEnv = { ...env, ...model3dSessionEnv(model3dJobsFolder(), options.paneId) }
-    const started = claudeManager.start({ ...options, promptSuggestions, profileEnv, profileId, teleported })
+    const started = claudeManager.start({ ...options, promptSuggestions, profileEnv, profileId, teleported, extraArgs: [`--append-system-prompt=${SESSION_INSTRUCTIONS}`] })
     return started.ok ? { ...started, profileId: claudeManager.profileOf(options.paneId) } : started
   })
   ipcMain.handle(IPC.CLAUDE_PROCESS_PROFILE, (_e, paneId: string) => (claudeManager.isAlive(paneId) ? claudeManager.profileOf(paneId) : null))

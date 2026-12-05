@@ -12,6 +12,7 @@ import { dayBreaks, dayLabel } from './messageTime'
 import { pairCompactions } from './compaction'
 import { rowKind, timelineJoins, type RowKind } from './timelineRows'
 import { FileOpenerProvider } from './fileOpener'
+import { useActionHost } from './useActionHost'
 import { MessageSquarePlus } from 'lucide-react'
 import { CodeBlockActionContext, type CodeBlockAction } from '../ui/codeBlockAction'
 import { pickProjectWithDraft } from '../../state/launcherStore'
@@ -27,6 +28,8 @@ interface Props {
   /** True while the turn runs: calls without a result are then running. */
   busy?: boolean
   background?: BackgroundHost
+  /** The hosted chat these items belong to: its action blocks are drawn as cards. Without it (a subagent's or followed transcript) they stay text. */
+  paneId?: string
 }
 
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -66,7 +69,7 @@ function stampTime(item: ChatItem, streamingId: string | undefined): number | un
 /** A code block in a transcript, often a prompt written for another session, can start one with its text waiting in the box. */
 const START_WITH_THIS: CodeBlockAction = { label: 'Start a session with this', icon: MessageSquarePlus, run: pickProjectWithDraft }
 
-export function ChatItems({ items, cwd, streaming = null, thinkingTokens, agents, busy = false, background }: Props) {
+export function ChatItems({ items, cwd, streaming = null, thinkingTokens, agents, busy = false, background, paneId }: Props) {
   // The passes below see only the streaming message's shape, so a delta reruns none of them; its row alone gets the real text.
   const shape = useStreamShape(streaming)
   const view = useMemo(() => withStreaming(items, shape), [items, shape])
@@ -83,9 +86,10 @@ export function ChatItems({ items, cwd, streaming = null, thinkingTokens, agents
   const joins = useMemo(() => timelineJoins(kinds), [kinds])
   const latestTodoId = useMemo(() => latestTodoCallId(groups.main, pairs), [groups, pairs])
   const running = useRunningCalls(view.items, busy)
+  const session = useActionHost(items, busy, paneId)
   const context = useMemo(
-    () => ({ pairs, cwd, latestTodoId, subagentItems: groups.byCall, agents, running, background }),
-    [pairs, cwd, latestTodoId, groups, agents, running, background]
+    () => ({ pairs, cwd, latestTodoId, subagentItems: groups.byCall, agents, running, background, session }),
+    [pairs, cwd, latestTodoId, groups, agents, running, background, session]
   )
   const stamps = useMemo(() => groups.main.map((item) => stampTime(item, view.live?.id)), [groups, view.live])
   const days = useMemo(() => dayBreaks(stamps), [stamps])

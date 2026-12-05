@@ -12,6 +12,8 @@ import { DiffLines } from './DiffLines'
 import { ToolCallBody, ToolCallErrorLine, ToolCallRow, ToolCallSection } from './ToolCallRow'
 import { toolCallTitle } from './toolCall'
 import { mcpToolTitle } from './mcpTool'
+import { mentionsActionBlock } from '../../../shared/actionBlocks'
+import { ActionBlocksText } from './ActionCard'
 import { useToolContext } from './toolContext'
 import { ThinkingBlock } from './ThinkingBlock'
 import { CompactLine } from './CompactLine'
@@ -192,6 +194,8 @@ function AssistantMessage({ item, stampAt, streamingFrom, thinkingTokens, joinAb
           <TimelinePlaceProvider key={i} value={place}>
             <ContentBlockView
               block={content[i]}
+              itemId={item.id}
+              index={i}
               streaming={streamingFrom !== undefined && i >= streamingFrom}
               durationMs={item.thinkingMs?.[i]}
               thinkingTokens={thinkingTokens}
@@ -213,6 +217,8 @@ function AssistantMessage({ item, stampAt, streamingFrom, thinkingTokens, joinAb
 
 interface BlockProps {
   block: ContentBlock
+  itemId: string
+  index: number
   streaming: boolean
   durationMs: number | undefined
   thinkingTokens?: number
@@ -220,12 +226,13 @@ interface BlockProps {
   footer?: ReactNode
 }
 
-function ContentBlockView({ block, streaming, durationMs, thinkingTokens, stamp, footer }: BlockProps) {
+function ContentBlockView({ block, itemId, index, streaming, durationMs, thinkingTokens, stamp, footer }: BlockProps) {
+  const { session } = useToolContext()
   if (block.type === 'text') {
     const text = (block as { text: string }).text
     return (
       <TimelineRow dot="neutral" stamp={stamp}>
-        <Markdown text={text} />
+        {session && mentionsActionBlock(text, session.kinds) ? <ActionBlocksText text={text} itemId={itemId} block={index} kinds={session.kinds} /> : <Markdown text={text} />}
         {footer}
       </TimelineRow>
     )
