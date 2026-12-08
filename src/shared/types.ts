@@ -16,6 +16,7 @@ import type { ContextFileResult, ContextFileText, ContextReport } from './contex
 import type { ClaudeSettingsRead, SettingsFileChange, SettingsObject, SettingsPatch, SettingsSaveResult } from './claudeSettings'
 import type { DriftChecksView, FindingsRun, SkeletonResult } from './findings'
 import type { BackgroundProcess } from './backgroundProcesses'
+import type { WorkBoardView } from './workBoard'
 export type { AppView }
 export const DEFAULT_PROFILE_ID = 'default'
 
@@ -714,6 +715,11 @@ export interface RendererApi {
     list: () => Promise<SessionStatusEntry[]>
     onChanged: (cb: (entry: SessionStatusEntry) => void) => () => void
     reportScreenFocus: (focus: ScreenFocus) => void
+  }
+  /** Work streams sessions published in work-status blocks, across every hosted session. */
+  workBoard: {
+    list: () => Promise<WorkBoardView>
+    onChanged: (cb: (view: WorkBoardView) => void) => () => void
   }
   backgroundProcesses: {
     list: () => Promise<BackgroundProcessesEntry[]>

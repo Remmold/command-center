@@ -1,6 +1,6 @@
 # 02 Board store in main
 
-**Status:** ready-for-agent
+**Status:** resolved
 Blocked by: 01
 
 ## What to build

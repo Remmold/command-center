@@ -42,6 +42,7 @@ import { SettingsFileWatch } from './claude/settingsWatch'
 import { isSettingsObject, isSettingsPatch, type ClaudeSettingsRead, type SettingsLayer, type SettingsLayerFile } from '../shared/claudeSettings'
 import type { ApprovalReply } from '../shared/approval'
 import { sessionStatusTracker } from './sessions/tracker'
+import { createWorkBoardStore } from './workBoard/store'
 import { backgroundProcessTracker } from './sessions/backgroundProcesses'
 import { portOpen } from './util/portOpen'
 import { isLocalUrl } from '../shared/localPorts'
@@ -533,6 +534,11 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     })
   )
 
+  const workBoard = createWorkBoardStore({
+    file: userDataPath('work-board.json'),
+    repoNameOf: async (cwd) => (await workspaces.findByPath(cwd))?.repoName
+  })
+  const workBoardRead = workBoard.load()
   unsubscribers.push(
     claudeManager.onSpawn((paneId, cwd) => sessionStatusTracker.spawned(paneId, cwd)),
     claudeManager.onSend((paneId) => sessionStatusTracker.apply(paneId, { kind: 'user-message' })),
@@ -542,6 +548,13 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     claudeManager.onEvent((paneId, event) => agentSweep.event(paneId, event)),
     claudeManager.onExit((paneId) => agentSweep.exited(paneId)),
     agentSweep.onEnded((paneId, taskId) => sessionStatusTracker.apply(paneId, { kind: 'agent-ended', taskId })),
+    claudeManager.onSpawn((paneId, cwd) => workBoard.spawned(paneId, cwd)),
+    claudeManager.onEvent((paneId, event) => workBoard.event(paneId, event)),
+    workBoard.onChange((view) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send(IPC.WORK_BOARD_CHANGED, view)
+      }
+    }),
     claudeManager.onSpawn((paneId) => backgroundProcessTracker.spawned(paneId)),
     claudeManager.onEvent((paneId, event) => backgroundProcessTracker.event(paneId, event)),
     claudeManager.onExit((paneId) => backgroundProcessTracker.exited(paneId)),
@@ -559,6 +572,10 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
   )
   agentSweep.start()
   ipcMain.handle(IPC.SESSION_STATUS_LIST, () => sessionStatusTracker.list())
+  ipcMain.handle(IPC.WORK_BOARD_LIST, async () => {
+    await workBoardRead
+    return workBoard.list()
+  })
   ipcMain.handle(IPC.BACKGROUND_PROCESSES_LIST, () => backgroundProcessTracker.list())
   ipcMain.handle(IPC.BACKGROUND_PROCESSES_PORT_OPEN, (_e, port: number) => Number.isInteger(port) && port >= 1 && port <= 65535 && portOpen(port))
   ipcMain.handle(IPC.BACKGROUND_PROCESSES_OPEN_IN_BROWSER, async (_e, url: string): Promise<string | null> => {
@@ -585,7 +602,7 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
       claudeManager.setIncomingHandlerFactory(null)
       for (const u of unsubscribers) u()
       unsubscribers = []
-      return Promise.all([terminalsClosed, killed]).then(() => undefined)
+      return Promise.all([terminalsClosed, killed, workBoard.flush()]).then(() => undefined)
     },
     QUIT_KILL_LIMIT_MS
   )

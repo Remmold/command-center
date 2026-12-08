@@ -85,6 +85,8 @@ export const IPC = {
   SESSION_STATUS_LIST: 'sessionStatus:list',
   SESSION_STATUS_CHANGED: 'sessionStatus:changed',
   SESSION_SCREEN_FOCUS: 'sessionStatus:screenFocus',
+  WORK_BOARD_LIST: 'workBoard:list',
+  WORK_BOARD_CHANGED: 'workBoard:changed',
   BACKGROUND_PROCESSES_LIST: 'backgroundProcesses:list',
   BACKGROUND_PROCESSES_CHANGED: 'backgroundProcesses:changed',
   BACKGROUND_PROCESSES_PORT_OPEN: 'backgroundProcesses:portOpen',
