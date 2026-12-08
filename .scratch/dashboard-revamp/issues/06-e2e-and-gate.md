@@ -1,6 +1,6 @@
 # 06 UI scenario and ship gate
 
-**Status:** ready-for-agent
+**Status:** resolved
 Blocked by: 03, 04, 05
 
 ## What to build
