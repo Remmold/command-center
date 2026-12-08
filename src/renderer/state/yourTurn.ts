@@ -1,3 +1,4 @@
+import type { ChatItem } from '../../shared/chatItems'
 import { plainText } from './plainText'
 
 const HEADING = /^\s{0,3}(?:#{1,6}\s*|\*\*)TL;?DR\b.*\byour turn\b.*$/i
@@ -52,4 +53,18 @@ export function yourTurnSteps(markdown: string): string[] {
 /** The steps on one line, numbered, for a row or card: "Your turn: 1. Restart · 2. Open the Board". */
 export function stepsLine(steps: readonly string[]): string {
   return `Your turn: ${steps.map((s, i) => `${i + 1}. ${s}`).join(' · ')}`
+}
+
+/** The text of the newest assistant message that has any, as markdown; null before one. */
+export function lastAssistantMarkdown(items: readonly ChatItem[] = []): string | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]
+    if (item.kind !== 'assistant') continue
+    const markdown = item.content
+      .filter((b): b is { type: 'text'; text: string } => b.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text)
+      .join('\n')
+    if (plainText(markdown)) return markdown
+  }
+  return null
 }

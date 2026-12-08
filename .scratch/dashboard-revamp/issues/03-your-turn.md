@@ -1,6 +1,6 @@
 # 03 Dashboard "Your turn": asks grouped by kind
 
-**Status:** ready-for-agent
+**Status:** resolved
 Blocked by: 02
 
 ## What to build

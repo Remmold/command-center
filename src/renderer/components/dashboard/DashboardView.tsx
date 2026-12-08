@@ -1,17 +1,11 @@
 import { useEffect } from 'react'
-import { Inbox } from 'lucide-react'
-import { APPROVALS_SHORTCUT } from '../../hooks/useKeyboardShortcuts'
-import { useApprovalInboxStore } from '../../state/approvalInboxStore'
-import { IconButton } from '../ui/IconButton'
 import { OBSERVED_STATUS_LABEL } from '../../../shared/types'
-import { STATUS_LABEL } from '../../../shared/needsYou'
 import { useMinuteClock } from '../../hooks/useMinuteClock'
 import { useBoardStore } from '../../state/boardStore'
 import type { LiveCard } from '../../state/dashboard'
-import { elapsed, timeAgo, type NowBuildingRow } from '../../state/nowBuilding'
+import { timeAgo, type NowBuildingRow } from '../../state/nowBuilding'
 import { openInDrawer } from '../../state/sessionNavigation'
-import { useChatDrawerStore } from '../../state/chatDrawer'
-import type { HostedRow, SessionRow } from '../../state/sessionList'
+import type { SessionRow } from '../../state/sessionList'
 import { useDashboard } from '../../state/useDashboard'
 import { stepsLine } from '../../state/yourTurn'
 import type { UsageEntry } from '../../state/usageModel'
@@ -22,7 +16,6 @@ import { AccountTag } from '../AccountTag'
 import { RepoIcon } from '../RepoIcon'
 import { Badge } from '../ui/Badge'
 import { Card, CardGrid, CardMeta, CardMetaText, CardNote, CardTitle } from '../ui/Card'
-import { ListRow, ListRowMeta, ListRowText } from '../ui/ListRow'
 import { Page, PageBody } from '../ui/Page'
 import { Panel, PanelColumns } from '../ui/Panel'
 import { StatRow } from '../ui/StatRow'
@@ -32,6 +25,7 @@ import { ApprovalsPanel } from './ApprovalsPanel'
 import { ChatDrawer } from './ChatDrawer'
 import { NowBuildingList } from './NowBuildingList'
 import { VsCodeAccountsNotice } from './VsCodeAccountsNotice'
+import { YourTurnPanel } from './YourTurnPanel'
 
 function openOnBoard(row: NowBuildingRow): void {
   useBoardStore.getState().showFeature(row.repoGroupKey, row.key, row.finished)
@@ -55,13 +49,7 @@ export function DashboardView() {
           <PageBody>
             <VsCodeAccountsNotice />
             <ApprovalsPanel now={now} />
-            <Panel title="Needs you" count={dash.needsYou.length} empty="Nobody is waiting on you" boxed>
-              <ul>
-                {dash.needsYou.map((row) => (
-                  <NeedsYouRow key={row.key} row={row} now={now} account={dash.accountTags[row.key]} steps={dash.steps[row.key]} selected={row.paneId === drawerPane} />
-                ))}
-              </ul>
-            </Panel>
+            <YourTurnPanel groups={dash.yourTurn} now={now} accountTags={dash.accountTags} drawerPane={drawerPane} />
             <PanelColumns
               main={
                 <Panel title="Now building" count={dash.nowBuilding.count} empty="Nothing in progress" boxed>
@@ -101,26 +89,6 @@ export function DashboardView() {
 
 function WorktreeTag({ row }: { row: SessionRow }) {
   return row.workspace.worktreeTag ? <Badge>{row.workspace.worktreeTag}</Badge> : null
-}
-
-function NeedsYouRow({ row, now, account, steps, selected }: { row: HostedRow; now: number; account?: string; steps?: readonly string[]; selected: boolean }) {
-  const waited = elapsed(row.statusSince, now)
-  const approvals =
-    row.status === 'needs-approval' ? (
-      <IconButton label="Open in approvals" tooltip={`Open in approvals (${APPROVALS_SHORTCUT})`} onClick={() => useApprovalInboxStore.getState().show(row.paneId)}>
-        <Inbox size={14} strokeWidth={2} />
-      </IconButton>
-    ) : undefined
-  return (
-    <ListRow onClick={() => openInDrawer(row.paneId)} active={selected} tooltip={[`${row.title} · ${row.repoName} · ${STATUS_LABEL[row.status]}`, ...(steps ?? []).map((s, i) => `${i + 1}. ${s}`)].join('\n')} actions={approvals}>
-      <RepoIcon repoGroupKey={row.workspace.repoGroupKey} repoName={row.workspace.repoName} size="sm" />
-      <WorktreeTag row={row} />
-      <ListRowText primary={row.title} secondary={steps ? `${row.repoName} · ${stepsLine(steps)}` : row.repoName} />
-      <AccountTag label={account} />
-      <StatusTag status={row.status} />
-      <ListRowMeta>{waited ? `waiting ${waited}` : 'just now'}</ListRowMeta>
-    </ListRow>
-  )
 }
 
 function snippetOf({ row, snippet, steps }: LiveCard): string {

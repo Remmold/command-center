@@ -24,9 +24,9 @@ test('a waiting session opens in the Dashboard chat drawer, takes a reply there,
     await expect(asked('second question')).toBeVisible()
   })
 
-  await test.step('the longest waiting Needs you row opens its chat in the drawer, highlighted, and a reply sent there reaches Claude', async () => {
+  await test.step('the longest waiting Your turn row opens its chat in the drawer, highlighted, and a reply sent there reaches Claude', async () => {
     await page.keyboard.press('Control+1')
-    const row = dashboard.getByRole('region', { name: 'Needs you' }).getByRole('button').first()
+    const row = dashboard.getByRole('region', { name: 'Your turn' }).getByRole('button').first()
     await row.click()
     await expect(drawer).toBeVisible()
     await expect(row).toHaveAttribute('aria-current', 'true')

@@ -1,4 +1,6 @@
+import type { ApprovalRequest } from '../../shared/approval'
 import type { ChatItem } from '../../shared/chatItems'
+import type { WorkStream } from '../../shared/workBoard'
 import { DEFAULT_PROFILE_ID, type BoardModel, type SessionStatus } from '../../shared/types'
 import { nowBuilding, type NowBuilding } from './nowBuilding'
 import { sessionList, type HostedRow, type SessionGroupId, type SessionListInput, type SessionRow } from './sessionList'
@@ -6,7 +8,9 @@ import type { ProfileUsage } from '../../shared/types'
 import { usageEntries, type UsageEntriesInput, type UsageEntry } from './usageModel'
 import { accountOf, accountRank, repoAccounts, type Account } from './accounts'
 import { plainText } from './plainText'
-import { yourTurnSteps } from './yourTurn'
+import { approvalLines } from './dashboardApprovals'
+import { lastAssistantMarkdown, yourTurnSteps } from './yourTurn'
+import { yourTurnGroups, type TurnGroup } from './yourTurnAsks'
 
 export interface ObservedTail {
   workspaceId: string
@@ -27,6 +31,13 @@ export interface DashboardInput extends Omit<SessionListInput, 'search'> {
   accounts?: readonly Account[]
   /** The hosted session in the chat drawer, if any. */
   drawerPaneId?: string | null
+  /** The work board's streams. */
+  streams?: readonly WorkStream[]
+  /** Open approval requests by pane id. */
+  approvals?: Readonly<Record<string, readonly ApprovalRequest[]>>
+  /** When each session's chat was last on screen, by pane id. */
+  openedAt?: Readonly<Record<string, number>>
+  testFlowsFolder?: string
 }
 
 export interface LiveCard {
@@ -40,7 +51,7 @@ export interface LiveCard {
 }
 
 export interface Dashboard {
-  needsYou: HostedRow[]
+  yourTurn: TurnGroup[]
   nowBuilding: NowBuilding
   live: LiveCard[]
   /** The chat drawer's session, whatever its status; null while the drawer is closed or its session is gone. */
@@ -48,24 +59,9 @@ export interface Dashboard {
   usage: UsageEntry[]
   /** Account label by row key (session rows and Now building rows); empty with a single account. */
   accountTags: Readonly<Record<string, string>>
-  /** The "TL;DR — your turn" steps of each Your turn session in Needs you, by row key; absent when there are none. */
-  steps: Readonly<Record<string, readonly string[]>>
 }
 
 const SNIPPET_MAX = 300
-
-function lastAssistantMarkdown(items: readonly ChatItem[] = []): string | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]
-    if (item.kind !== 'assistant') continue
-    const markdown = item.content
-      .filter((b): b is { type: 'text'; text: string } => b.type === 'text' && typeof b.text === 'string')
-      .map((b) => b.text)
-      .join('\n')
-    if (plainText(markdown)) return markdown
-  }
-  return null
-}
 
 function snippetOf(markdown: string | null): string | null {
   if (markdown === null) return null
@@ -124,11 +120,15 @@ export function dashboard(input: DashboardInput): Dashboard {
   const rowProfile = (row: SessionRow) => row.workspace.profileId
   const groups = sessionList({ ...input, search: '' })
   const rowsOf = (id: SessionGroupId) => groups.find((g) => g.id === id)?.rows ?? []
-  const needsYou = byAccount(
-    rowsOf('needs-you').filter((r): r is HostedRow => r.kind === 'hosted'),
-    rowProfile,
-    rank
-  )
+  const hostedRows = groups.flatMap((g) => g.rows).filter((r): r is HostedRow => r.kind === 'hosted')
+  const yourTurn = yourTurnGroups({
+    streams: input.streams ?? [],
+    approvals: approvalLines(input.approvals ?? {}, (paneId) => hostedRows.find((r) => r.paneId === paneId)?.workspace.path),
+    rows: hostedRows,
+    chatItems: input.chatItems,
+    openedAt: input.openedAt ?? {},
+    testFlowsFolder: input.testFlowsFolder ?? ''
+  })
   const live = byAccount(
     [
       ...rowsOf('needs-you'),
@@ -140,8 +140,7 @@ export function dashboard(input: DashboardInput): Dashboard {
     (c) => rowProfile(c.row),
     rank
   )
-  const drawer =
-    groups.flatMap((g) => g.rows).find((r): r is HostedRow => r.kind === 'hosted' && r.paneId === input.drawerPaneId) ?? null
+  const drawer = hostedRows.find((r) => r.paneId === input.drawerPaneId) ?? null
   const building = nowBuilding({
     model: input.board,
     statuses: statusesByWorkspace(input),
@@ -152,18 +151,13 @@ export function dashboard(input: DashboardInput): Dashboard {
     rows: byAccount(building.rows, (r) => repoProfile(r.repoGroupKey), rank),
     hidden: byAccount(building.hidden, (r) => repoProfile(r.repoGroupKey), rank)
   }
+  const askRows = yourTurn.flatMap((g) => g.asks.flatMap((a) => (a.row ? [a.row] : [])))
   return {
-    needsYou,
+    yourTurn,
     live,
     drawer,
     nowBuilding: nowBuildingByAccount,
     usage: usageEntries({ profiles: input.profiles, usage: input.usage, activeProfileId: null, now: input.now }),
-    steps: Object.fromEntries(
-      needsYou.flatMap((row) => {
-        const steps = stepsOf(row, lastAssistantMarkdown(itemsOf(row, input)))
-        return steps.length > 0 ? [[row.key, steps]] : []
-      })
-    ),
-    accountTags: accountTagsOf([...needsYou, ...live.map((c) => c.row), ...(drawer ? [drawer] : [])], nowBuildingByAccount, accounts, byRepo)
+    accountTags: accountTagsOf([...askRows, ...live.map((c) => c.row), ...(drawer ? [drawer] : [])], nowBuildingByAccount, accounts, byRepo)
   }
 }
