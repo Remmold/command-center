@@ -1,6 +1,6 @@
 # 04 Dashboard "Work streams" table
 
-**Status:** ready-for-agent
+**Status:** resolved
 Blocked by: 02
 
 ## What to build

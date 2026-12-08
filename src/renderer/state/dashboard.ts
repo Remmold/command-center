@@ -11,6 +11,7 @@ import { plainText } from './plainText'
 import { approvalLines } from './dashboardApprovals'
 import { lastAssistantMarkdown, yourTurnSteps } from './yourTurn'
 import { yourTurnGroups, type TurnGroup } from './yourTurnAsks'
+import { streamRows, type StreamRow } from './workStreams'
 
 export interface ObservedTail {
   workspaceId: string
@@ -52,6 +53,7 @@ export interface LiveCard {
 
 export interface Dashboard {
   yourTurn: TurnGroup[]
+  workStreams: StreamRow[]
   nowBuilding: NowBuilding
   live: LiveCard[]
   /** The chat drawer's session, whatever its status; null while the drawer is closed or its session is gone. */
@@ -152,12 +154,14 @@ export function dashboard(input: DashboardInput): Dashboard {
     hidden: byAccount(building.hidden, (r) => repoProfile(r.repoGroupKey), rank)
   }
   const askRows = yourTurn.flatMap((g) => g.asks.flatMap((a) => (a.row ? [a.row] : [])))
+  const workStreams = streamRows(input.streams ?? [], hostedRows, input.now)
   return {
     yourTurn,
+    workStreams,
     live,
     drawer,
     nowBuilding: nowBuildingByAccount,
     usage: usageEntries({ profiles: input.profiles, usage: input.usage, activeProfileId: null, now: input.now }),
-    accountTags: accountTagsOf([...askRows, ...live.map((c) => c.row), ...(drawer ? [drawer] : [])], nowBuildingByAccount, accounts, byRepo)
+    accountTags: accountTagsOf([...askRows, ...workStreams.flatMap((s) => (s.row ? [s.row] : [])), ...live.map((c) => c.row), ...(drawer ? [drawer] : [])], nowBuildingByAccount, accounts, byRepo)
   }
 }

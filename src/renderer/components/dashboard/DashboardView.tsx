@@ -25,6 +25,7 @@ import { ApprovalsPanel } from './ApprovalsPanel'
 import { ChatDrawer } from './ChatDrawer'
 import { NowBuildingList } from './NowBuildingList'
 import { VsCodeAccountsNotice } from './VsCodeAccountsNotice'
+import { WorkStreamsPanel } from './WorkStreamsPanel'
 import { YourTurnPanel } from './YourTurnPanel'
 
 function openOnBoard(row: NowBuildingRow): void {
@@ -50,6 +51,7 @@ export function DashboardView() {
             <VsCodeAccountsNotice />
             <ApprovalsPanel now={now} />
             <YourTurnPanel groups={dash.yourTurn} now={now} accountTags={dash.accountTags} drawerPane={drawerPane} />
+            <WorkStreamsPanel rows={dash.workStreams} now={now} drawerPane={drawerPane} />
             <PanelColumns
               main={
                 <Panel title="Now building" count={dash.nowBuilding.count} empty="Nothing in progress" boxed>
