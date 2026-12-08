@@ -12,6 +12,7 @@ import { useApprovalsStore } from './approvalsStore'
 import { useSeenSessionsStore } from './seenSessionsStore'
 import { useTestFlowsFolder } from './testFlowStore'
 import { useWorkBoardStore } from './workBoardStore'
+import { useRecentCommits } from './useRecentCommits'
 
 function useObservedTail(): ObservedTail | null {
   const viewing = useObservedStore((s) => s.viewing)
@@ -32,6 +33,9 @@ export function useDashboard(now: number): Dashboard {
   const approvals = useApprovalsStore((s) => s.byPane)
   const openedAt = useSeenSessionsStore((s) => s.openedAt)
   const testFlowsFolder = useTestFlowsFolder() ?? ''
+  const changes = useWorkBoardStore((s) => s.view.changes)
+  const hostedWorkspaces = useMemo(() => sources.hosted.map((h) => h.workspaceId), [sources.hosted])
+  const commits = useRecentCommits(hostedWorkspaces)
   return useMemo(
     () =>
       dashboard({
@@ -47,8 +51,10 @@ export function useDashboard(now: number): Dashboard {
         streams,
         approvals,
         openedAt,
-        testFlowsFolder
+        testFlowsFolder,
+        changes,
+        commits
       }),
-    [sources, board, profiles, usage, chatItems, observedTail, now, accounts, drawerPaneId, streams, approvals, openedAt, testFlowsFolder]
+    [sources, board, profiles, usage, chatItems, observedTail, now, accounts, drawerPaneId, streams, approvals, openedAt, testFlowsFolder, changes, commits]
   )
 }

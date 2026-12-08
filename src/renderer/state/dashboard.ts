@@ -1,6 +1,6 @@
 import type { ApprovalRequest } from '../../shared/approval'
 import type { ChatItem } from '../../shared/chatItems'
-import type { WorkStream } from '../../shared/workBoard'
+import type { RecentCommit, StreamChange, WorkStream } from '../../shared/workBoard'
 import { DEFAULT_PROFILE_ID, type BoardModel, type SessionStatus } from '../../shared/types'
 import { nowBuilding, type NowBuilding } from './nowBuilding'
 import { sessionList, type HostedRow, type SessionGroupId, type SessionListInput, type SessionRow } from './sessionList'
@@ -12,6 +12,7 @@ import { approvalLines } from './dashboardApprovals'
 import { lastAssistantMarkdown, yourTurnSteps } from './yourTurn'
 import { yourTurnGroups, type TurnGroup } from './yourTurnAsks'
 import { streamRows, type StreamRow } from './workStreams'
+import { todayFeed, type TodayEntry } from './todayFeed'
 
 export interface ObservedTail {
   workspaceId: string
@@ -39,6 +40,9 @@ export interface DashboardInput extends Omit<SessionListInput, 'search'> {
   /** When each session's chat was last on screen, by pane id. */
   openedAt?: Readonly<Record<string, number>>
   testFlowsFolder?: string
+  /** The work board's change log, oldest first. */
+  changes?: readonly StreamChange[]
+  commits?: readonly RecentCommit[]
 }
 
 export interface LiveCard {
@@ -54,6 +58,7 @@ export interface LiveCard {
 export interface Dashboard {
   yourTurn: TurnGroup[]
   workStreams: StreamRow[]
+  today: TodayEntry[]
   nowBuilding: NowBuilding
   live: LiveCard[]
   /** The chat drawer's session, whatever its status; null while the drawer is closed or its session is gone. */
@@ -158,6 +163,7 @@ export function dashboard(input: DashboardInput): Dashboard {
   return {
     yourTurn,
     workStreams,
+    today: todayFeed({ changes: input.changes ?? [], commits: input.commits ?? [], workspaces: input.workspaces, now: input.now }),
     live,
     drawer,
     nowBuilding: nowBuildingByAccount,

@@ -1,6 +1,6 @@
 # 05 Dashboard "Today" feed
 
-**Status:** ready-for-agent
+**Status:** resolved
 Blocked by: 02
 
 ## What to build

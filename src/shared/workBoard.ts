@@ -56,6 +56,15 @@ export interface WorkBoardView {
   changes: StreamChange[]
 }
 
+/** A commit from the last hours in a workspace with a hosted session, for the Dashboard's Today feed. */
+export interface RecentCommit {
+  workspaceId: string
+  sha: string
+  /** Commit time, epoch ms. */
+  at: number
+  subject: string
+}
+
 export const EMPTY_BOARD: WorkBoard = { streams: {}, changes: [] }
 
 export const streamKey = (name: string): string => name.trim().toLowerCase()

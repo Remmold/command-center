@@ -42,6 +42,7 @@ import { SettingsFileWatch } from './claude/settingsWatch'
 import { isSettingsObject, isSettingsPatch, type ClaudeSettingsRead, type SettingsLayer, type SettingsLayerFile } from '../shared/claudeSettings'
 import type { ApprovalReply } from '../shared/approval'
 import { sessionStatusTracker } from './sessions/tracker'
+import { recentCommits } from './workBoard/commits'
 import { createWorkBoardStore } from './workBoard/store'
 import { backgroundProcessTracker } from './sessions/backgroundProcesses'
 import { portOpen } from './util/portOpen'
@@ -575,6 +576,11 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
   ipcMain.handle(IPC.WORK_BOARD_LIST, async () => {
     await workBoardRead
     return workBoard.list()
+  })
+  ipcMain.handle(IPC.WORK_BOARD_COMMITS, async (_e, ids: unknown) => {
+    if (!Array.isArray(ids)) return []
+    const wanted = new Set(ids.filter((id): id is string => typeof id === 'string'))
+    return recentCommits((await workspaces.list()).filter((w) => wanted.has(w.id)))
   })
   ipcMain.handle(IPC.BACKGROUND_PROCESSES_LIST, () => backgroundProcessTracker.list())
   ipcMain.handle(IPC.BACKGROUND_PROCESSES_PORT_OPEN, (_e, port: number) => Number.isInteger(port) && port >= 1 && port <= 65535 && portOpen(port))

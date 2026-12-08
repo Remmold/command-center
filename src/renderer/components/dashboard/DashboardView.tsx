@@ -25,6 +25,7 @@ import { ApprovalsPanel } from './ApprovalsPanel'
 import { ChatDrawer } from './ChatDrawer'
 import { NowBuildingList } from './NowBuildingList'
 import { VsCodeAccountsNotice } from './VsCodeAccountsNotice'
+import { TodayPanel } from './TodayPanel'
 import { WorkStreamsPanel } from './WorkStreamsPanel'
 import { YourTurnPanel } from './YourTurnPanel'
 
@@ -52,6 +53,7 @@ export function DashboardView() {
             <ApprovalsPanel now={now} />
             <YourTurnPanel groups={dash.yourTurn} now={now} accountTags={dash.accountTags} drawerPane={drawerPane} />
             <WorkStreamsPanel rows={dash.workStreams} now={now} drawerPane={drawerPane} />
+            <TodayPanel entries={dash.today} />
             <PanelColumns
               main={
                 <Panel title="Now building" count={dash.nowBuilding.count} empty="Nothing in progress" boxed>
