@@ -392,3 +392,50 @@ No other merge: the remaining pairs differ in script, accounts or fixtures, as a
 | Unit tests | 2,268 (+2 skipped) in 227 files | **1,819 (+2 skipped) in 183 files** |
 | Quick tier | green | green |
 | Assertions removed from code that still exists | - | **0** |
+
+# 0.1.43
+
+Scheduled audit at 0.1.43, run on `release/0.1.43` (main at 0f2617c, after the Dashboard revamp). Baseline: 18 scenarios; one JSON reporter run through `pnpm e2e:gate`, **161.9 s** of 200 s, green with no rerun. One scenario came in since 0.1.38 (the Dashboard's tell ask); four others grew a step (update waits for the chats, Test tab delete, the Media preview's Next button, the session's ticket strip).
+
+## UI scenarios, before -> after
+
+| # | Scenario | Time | Proves | R | Now |
+| --- | --- | --- | --- | --- | --- |
+| 1 | chat > thinking, todos, copy, timestamps, scroll hold | 18.5 s | rendering, scroll-follow, MCP/compaction, Media and Agents tabs | **R** | unchanged |
+| 2 | app > zoom, Ctrl+B, history, update | 15.1 s | zoom keys, window place, update busy gate, restart after the chats | **R** | unchanged |
+| 3 | model3d > the 3D view on Ctrl+6 | 12.2 s | queue, progress, done, who asked, viewer, Stop server | | unchanged |
+| 4 | processes > the Processes tab | 11.9 s | background server, port, badge, Stop, Run it myself | | unchanged |
+| 5 | model3d > gpu claim, Run anyway, Open editor | 11.4 s | wait reason, cancel, editor turn | | unchanged |
+| 6 | chat > a basic chat | 11.1 s | views, Manual start, @ menu, attachments, history, slash menu | | unchanged |
+| 7 | chat > mid-turn queue, Stop, approvals | 10.2 s | queue, interrupt, approvals | **R** | unchanged |
+| 8 | sessions > naming, rename, Past sessions, VS Code session | 9.3 s | rename to CLI, observed cut-off, take-over | **R** | unchanged |
+| 9 | accounts > a VS Code profile's folder | 8.2 s | profile adopt, badge, mismatch warning | | unchanged |
+| 10 | context > Files and the Map tour | 8.2 s | CLAUDE.md edit, drift check, Apply | | unchanged |
+| 11 | accounts > VS Code's accounts adopted in one click | 7.2 s | banner, adopt, Work chats, repo icon | | unchanged |
+| 12 | testFlow > the Test tab | 6.5 s | markdown, HTML twin offline, reload, pop-out, Passed - delete | | unchanged |
+| 13 | dashboard > chat drawer | 6.3 s | drawer reply, swap, Open in Work, ticket strip | | unchanged |
+| 14 | chat > the last prompt strip | 6.2 s | strip and click-back | | unchanged |
+| 15 | accounts > account headers, Board By account | 6.1 s | sections, waiting badge, groups | | unchanged |
+| 16 | processes > New terminal | 5.5 s | terminal, Shell drawer, Close | | unchanged |
+| 17 | claudeSettings > Claude Code settings | 3.8 s | save bar writes only the changed key | | unchanged |
+| 18 | dashboard > a tell ask from a work-status block (new) | 3.7 s | block -> Your turn Tell group and Work streams row; Done sends it back | | unchanged |
+
+No merge or delete. The new tell-ask scenario is the only wiring test of a work-status block reaching the Dashboard and of Done reaching the session; the unit tests (`workStatus`, `workBoard`, `yourTurnAsks`, `workStreams`) cover the parsing, grouping and sorting, not the path through the app. It could share a launch with the chat drawer scenario (scripts can switch mid-test), which would save about 2-3 s; not done, since the drawer scenario's Your turn state would then hold both kinds of asks and the gain is small. Revisit if the suite nears its budget. The other pairs still differ in script, accounts or fixtures, as at 0.1.38.
+
+## Unit tests (light pass)
+
+- **Tests of deleted code:** none. A scripted check of every test's source module for a production caller found one orphan: `src/shared/pathParts.ts` (`dirnameOf`) lost its last caller when the main chat was retired at 0.1.38, so `pathParts.test.ts` tests code nothing uses. Kept, since removing the module is an app-code change; it is a one-line cleanup for the next change that touches it (delete the module and its test together).
+- **Duplicates:** none. The Dashboard revamp's tests split cleanly: `yourTurn` (TL;DR step reading), `yourTurnAsks` (grouping, Done, guessed, seen), `askKind` (keyword guess), `workStreams`, `todayFeed`, `workBoard`. `dashboard.test.ts`'s "your turn" cases overlap `yourTurnAsks` in part (a Reply ask per waiting session, TL;DR steps sorted by kind) but pin the Dashboard's own join (longest wait first, rows on live cards); kept.
+- **Copied constants:** the extension-wording constants and the drawer's width limit stay, as at 0.1.28. `terminalRegistry.test.ts` restates `TAIL_LIMIT` (256 KB) on its first line, but the rest of that test needs the output it writes to exceed the limit; kept.
+
+1,921 (+2 skipped) in 200 files before and after.
+
+## Before / after
+
+| Measure | Before | After |
+| --- | --- | --- |
+| UI scenarios | 18 | **18, unchanged** |
+| UI time, JSON total (`pnpm e2e:gate`) | 161.9 s (green, no rerun) | **unchanged** (no test changed) |
+| Unit tests | 1,921 (+2 skipped) in 200 files | **unchanged** |
+| Quick tier | green | green |
+| Assertions removed | - | **0** |
