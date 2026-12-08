@@ -1,0 +1,17 @@
+{
+  "turns": [
+    {
+      "match": "^status",
+      "events": [
+        {
+          "type": "text",
+          "text": "The scenario is written.\n\n````work-status\nstream: e2e dashboard stream\nwhere: e2e-workspace\nstate: waiting for you\nnow: Dashboard scenario written\nnext: Ship gate\nwaiting: me\nask: tell | Tell Jozelle the e2e stream is ready\n````"
+        }
+      ]
+    },
+    {
+      "match": "^Done:",
+      "events": [{ "type": "text", "text": "Noted, moving on." }]
+    }
+  ]
+}

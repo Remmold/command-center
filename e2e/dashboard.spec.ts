@@ -1,5 +1,5 @@
 import { BASIC_REPLY } from './common'
-import { chatTabs, expect, newChatIn, prompt, send, startSession, test } from './harness'
+import { chatTabs, expect, newChatIn, prompt, send, startSession, test, useScript } from './harness'
 
 test('a waiting session opens in the Dashboard chat drawer, takes a reply there, Ctrl+Shift+J swaps it, it survives a Board detour, and Open in Work lands on it; a session shows the ticket it read', async ({ launched }) => {
   const { page, log, workspace } = launched
@@ -86,4 +86,26 @@ test('a waiting session opens in the Dashboard chat drawer, takes a reply there,
     await expect(page.getByTestId('view-board')).toBeVisible()
     await expect(page.getByRole('complementary', { name: 'Ticket' })).toContainText('First ticket')
   })
+})
+
+test('a work-status block with a tell ask shows under Tell in Your turn and its stream in Work streams; Done sends it back to the session', async ({ launched }) => {
+  const { app, page, log } = launched
+  const dashboard = page.getByTestId('view-dashboard')
+  const ask = 'Tell Jozelle the e2e stream is ready'
+
+  await useScript(app, 'workStatus')
+  await startSession(launched)
+  await send(page, 'status please')
+  await expect(page.locator('[data-chat-pane]').getByText('The scenario is written.')).toBeVisible()
+
+  await page.keyboard.press('Control+1')
+  const tell = dashboard.getByRole('region', { name: 'Your turn' }).getByRole('group', { name: 'Tell' })
+  await expect(tell).toContainText(ask)
+  await expect(tell).toContainText('e2e dashboard stream')
+  const stream = dashboard.getByRole('table', { name: 'Work streams' }).getByRole('row', { name: /e2e dashboard stream/ })
+  await expect(stream).toContainText('waiting for you')
+  await expect(stream).toContainText('Dashboard scenario written')
+
+  await tell.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect.poll(() => log.userTexts()).toContain(`Done: ${ask}`)
 })
