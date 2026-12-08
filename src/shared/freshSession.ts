@@ -1,4 +1,5 @@
 import { writeActionBlock, type ActionBlockKind } from './actionBlocks'
+import { WORK_STATUS_INSTRUCTIONS } from './workStatus'
 
 export const FRESH_SESSION_TAG = 'fresh-session'
 
@@ -41,8 +42,10 @@ export const SESSION_ACTION_BLOCKS: readonly ActionBlockKind[] = [FRESH_SESSION_
 
 /** Appended to an ordinary session's system prompt, so a resumed session has it too. */
 export const SESSION_INSTRUCTIONS = [
-  'The app you run in, Command Center, draws certain fenced blocks in your replies as cards the user can press; the app performs the action only on that click.',
-  'A block of any other kind is shown as plain text. Write blocks only of the kind below, in exactly the form shown.',
+  'The app you run in, Command Center, reads certain fenced blocks in your replies: a fresh-session block becomes a card the user can press, and the app performs the action only on that click; a work-status block becomes a status note.',
+  'A block of any other kind is shown as plain text. Write blocks only of the kinds below, in exactly the form shown.',
   '',
-  ...INSTRUCTIONS
+  ...INSTRUCTIONS,
+  '',
+  ...WORK_STATUS_INSTRUCTIONS
 ].join('\n')

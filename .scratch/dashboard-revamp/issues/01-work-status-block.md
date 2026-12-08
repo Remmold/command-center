@@ -1,6 +1,6 @@
 # 01 Work-status block: format, instructions, chat chip
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Spec: `../spec.md` (section "The block").
 

@@ -1,6 +1,5 @@
 import { memo, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Command } from 'lucide-react'
-import { Markdown } from '../ui/Markdown'
 import type { ContentBlock } from '../../../shared/types'
 import { fileBaseName } from '../../../shared/fileLinks'
 import type { AssistantMessageItem, ChatItem, ToolResultItem, ResultItem, SystemItem, UserAttachment } from './types'
@@ -14,6 +13,7 @@ import { toolCallTitle } from './toolCall'
 import { mcpToolTitle } from './mcpTool'
 import { mentionsActionBlock } from '../../../shared/actionBlocks'
 import { ActionBlocksText } from './ActionCard'
+import { WorkStatusText } from './WorkStatusChip'
 import { useToolContext } from './toolContext'
 import { ThinkingBlock } from './ThinkingBlock'
 import { CompactLine } from './CompactLine'
@@ -232,7 +232,7 @@ function ContentBlockView({ block, itemId, index, streaming, durationMs, thinkin
     const text = (block as { text: string }).text
     return (
       <TimelineRow dot="neutral" stamp={stamp}>
-        {session && mentionsActionBlock(text, session.kinds) ? <ActionBlocksText text={text} itemId={itemId} block={index} kinds={session.kinds} /> : <Markdown text={text} />}
+        {session && mentionsActionBlock(text, session.kinds) ? <ActionBlocksText text={text} itemId={itemId} block={index} kinds={session.kinds} /> : <WorkStatusText text={text} />}
         {footer}
       </TimelineRow>
     )
