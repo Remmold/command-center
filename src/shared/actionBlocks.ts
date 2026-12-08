@@ -28,7 +28,8 @@ export type ActionSegment =
 export const ACTION_NOT_UNDERSTOOD = 'Card not understood, ask the chat to write it again'
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const closes = (line: string, ticks: number): boolean => new RegExp('^`{' + ticks + ',}[ \\t]*$').test(line)
+/** True when `line` closes a fence opened with `ticks` backticks. */
+export const closesFence = (line: string, ticks: number): boolean => new RegExp('^`{' + ticks + ',}[ \\t]*$').test(line)
 const longestRun = (text: string): number => Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
 
 /** The block for `kind` holding `fields`, an optional part without a value left out; the fence is longer than any run of backticks inside it, and never shorter than four. */
@@ -93,7 +94,7 @@ export function actionSegments(text: string, kinds: readonly ActionBlockKind[]):
   }
   for (let i = 0; i < lines.length; i++) {
     const opened = open.exec(lines[i])
-    const end = opened ? lines.findIndex((l, j) => j > i && closes(l, opened[1].length)) : -1
+    const end = opened ? lines.findIndex((l, j) => j > i && closesFence(l, opened[1].length)) : -1
     const kind = opened ? kinds.find((k) => k.tag === opened[2]) : undefined
     if (!opened || end < 0 || !kind) {
       plain.push(lines[i])

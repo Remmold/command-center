@@ -8,6 +8,11 @@ import { useUsageStore } from './usageStore'
 import { useSessionSources } from './workSessions'
 import { useAccounts } from './useAccounts'
 import { useChatDrawerStore } from './chatDrawer'
+import { useApprovalsStore } from './approvalsStore'
+import { useSeenSessionsStore } from './seenSessionsStore'
+import { useTestFlowsFolder } from './testFlowStore'
+import { useWorkBoardStore } from './workBoardStore'
+import { useRecentCommits } from './useRecentCommits'
 
 function useObservedTail(): ObservedTail | null {
   const viewing = useObservedStore((s) => s.viewing)
@@ -24,6 +29,13 @@ export function useDashboard(now: number): Dashboard {
   const observedTail = useObservedTail()
   const accounts = useAccounts()
   const drawerPaneId = useChatDrawerStore((s) => s.paneId)
+  const streams = useWorkBoardStore((s) => s.view.streams)
+  const approvals = useApprovalsStore((s) => s.byPane)
+  const openedAt = useSeenSessionsStore((s) => s.openedAt)
+  const testFlowsFolder = useTestFlowsFolder() ?? ''
+  const changes = useWorkBoardStore((s) => s.view.changes)
+  const hostedWorkspaces = useMemo(() => sources.hosted.map((h) => h.workspaceId), [sources.hosted])
+  const commits = useRecentCommits(hostedWorkspaces)
   return useMemo(
     () =>
       dashboard({
@@ -35,8 +47,14 @@ export function useDashboard(now: number): Dashboard {
         observedTail,
         now,
         accounts,
-        drawerPaneId
+        drawerPaneId,
+        streams,
+        approvals,
+        openedAt,
+        testFlowsFolder,
+        changes,
+        commits
       }),
-    [sources, board, profiles, usage, chatItems, observedTail, now, accounts, drawerPaneId]
+    [sources, board, profiles, usage, chatItems, observedTail, now, accounts, drawerPaneId, streams, approvals, openedAt, testFlowsFolder, changes, commits]
   )
 }

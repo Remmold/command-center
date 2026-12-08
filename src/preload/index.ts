@@ -5,6 +5,7 @@ import { observedRefreshMs } from '../shared/observedRefresh'
 import type { SubagentTailEvent } from '../shared/subagentTail'
 import type { SettingsFileChange } from '../shared/claudeSettings'
 import type { Model3dView } from '../shared/model3d'
+import type { RecentCommit, WorkBoardView } from '../shared/workBoard'
 import type {
   AccountProfile,
   AppExitEvent,
@@ -327,6 +328,15 @@ const api: RendererApi = {
       return () => ipcRenderer.off(IPC.SESSION_STATUS_CHANGED, handler)
     },
     reportScreenFocus: (focus: ScreenFocus) => ipcRenderer.send(IPC.SESSION_SCREEN_FOCUS, focus)
+  },
+  workBoard: {
+    list: (): Promise<WorkBoardView> => ipcRenderer.invoke(IPC.WORK_BOARD_LIST),
+    onChanged: (cb) => {
+      const handler = (_e: IpcRendererEvent, view: WorkBoardView) => cb(view)
+      ipcRenderer.on(IPC.WORK_BOARD_CHANGED, handler)
+      return () => ipcRenderer.off(IPC.WORK_BOARD_CHANGED, handler)
+    },
+    commits: (workspaceIds: readonly string[]): Promise<RecentCommit[]> => ipcRenderer.invoke(IPC.WORK_BOARD_COMMITS, workspaceIds)
   },
   backgroundProcesses: {
     list: (): Promise<BackgroundProcessesEntry[]> => ipcRenderer.invoke(IPC.BACKGROUND_PROCESSES_LIST),

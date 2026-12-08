@@ -3,7 +3,8 @@ import type { LocalServer } from '../../shared/localPorts'
 import { useToastStore } from '../state/toastStore'
 import { Button } from './ui/Button'
 
-async function openServer(url: string): Promise<void> {
+/** Opens a local address in the default browser; a failure shows as a toast. */
+export async function openServer(url: string): Promise<void> {
   const error = await window.api.backgroundProcesses.openInBrowser(url)
   if (error) useToastStore.getState().show(`Could not open ${url}: ${error}`)
 }

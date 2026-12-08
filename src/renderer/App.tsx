@@ -41,6 +41,8 @@ import { mediaKeyOf, useChatMediaStore } from './state/chatMediaStore'
 import { useZoomStore } from './state/zoomStore'
 import { useSidebarGroupsStore } from './state/sidebarGroupsStore'
 import { initChatDrawer, useDrawerBorrow } from './state/chatDrawer'
+import { initSeenSessions } from './state/seenSessionsStore'
+import { useWorkBoardStore } from './state/workBoardStore'
 
 export function App() {
   const initUsage = useUsageStore((s) => s.init)
@@ -81,6 +83,7 @@ export function App() {
     useUpdateStore.getState().init()
     useZoomStore.getState().init()
     useSidebarGroupsStore.getState().init()
+    useWorkBoardStore.getState().init()
     void useVsCodeMatchStore.getState().load()
     startRestore()
   }, [initSessionStatus, initSessionInit, initModels])
@@ -89,6 +92,7 @@ export function App() {
     initObserved()
     initChatPair()
     initChatDrawer()
+    initSeenSessions()
   }, [initObserved])
 
   useReportScreenFocus()

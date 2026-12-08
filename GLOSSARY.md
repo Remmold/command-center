@@ -53,8 +53,24 @@ The overlay (Ctrl+Shift+A) that lists every tool approval, question and plan the
 _Avoid_: Approval queue, approvals view
 
 **Your turn steps**:
-The numbered items under the "TL;DR — your turn" heading that Claude ends an actionable reply with. A Your turn session's row in Needs you and its Live session card show its last reply's steps.
+The numbered items under the "TL;DR — your turn" heading that Claude ends an actionable reply with. A Your turn session's Live session card shows its last reply's steps; when the session published no work-status block since Andreas last wrote, the steps also show in the Your turn section, sorted into kinds by keywords and marked guessed.
 _Avoid_: Action items, todos (those are Claude's own todo list)
+
+**Work stream**:
+One piece of work a session reports on, kept by its name (case and outer spaces ignored): where it lives, its state, what is happening now, what comes next, who it waits on and its asks. Any hosted session may create or update any stream with a work-status block, which is the stream's full current state. The Dashboard's Work streams table lists them, those waiting on Andreas first; one not updated for a day is stale, and a done one drops off a day after it was done.
+_Avoid_: Task, job, feature (that is the Board's), ticket
+
+**Today**:
+The Dashboard feed of what moved today, newest first: work stream changes (a stream started, its state moved, a new now line) and the last 6 hours' commits in every worktree with a hosted session, read once a minute and when the window gets focus.
+_Avoid_: Activity, history, log
+
+**Ask**:
+One thing only Andreas can do for a session, with a kind: test, tell (tell or send something to a person), approve, decide, run, review or reply. A session writes its asks in a work-status block; the app adds Answer for a question a chat waits on.
+_Avoid_: Task, request, todo
+
+**Your turn section**:
+The Dashboard section listing every ask, grouped by kind (Approve, Answer, Test, Tell, Decide, Run, Review, Reply). An ask that appeared before its session's chat was last on screen is dimmed and sorted after the new ones. Done sends "Done: <ask>" to the session as if typed. Not the session status Your turn, which is one of its sources.
+_Avoid_: Needs you (its old name), inbox (that is the Approval inbox)
 
 **Quick reply**:
 A prompt Andreas sends often ("continue", "status?"), shown as a one-click button above every chat's message box. The list is set in Settings → General.
@@ -130,7 +146,7 @@ _Avoid_: Pinned message, sticky prompt
 ## Views
 
 **Dashboard**:
-The view the app opens on: Needs you, Now building, Usage per account and Live sessions on one screen.
+The view the app opens on: Approvals, Your turn, Work streams, Today, Now building, Usage per account and Live sessions on one screen.
 _Avoid_: Home, overview, start page
 
 **Chat drawer**:

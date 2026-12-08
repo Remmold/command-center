@@ -59,17 +59,22 @@ function input(over: Partial<DashboardInput> = {}): DashboardInput {
   }
 }
 
-describe('dashboard: needs you', () => {
-  it('lists every waiting session, longest wait first, and nothing else', () => {
+describe('dashboard: your turn', () => {
+  it('has a Reply ask for each Your turn session without steps, longest wait first, and nothing for other sessions', () => {
     const d = dashboard(
       input({
         hosted: [hosted('new', 'newest wait'), hosted('old', 'oldest wait', 'mm'), hosted('run', 'running'), hosted('idle', 'idle')],
-        statuses: [status('new', 'your-turn', 300), status('old', 'needs-approval', 100), status('run', 'running', 50)]
+        statuses: [status('new', 'your-turn', 300), status('old', 'your-turn', 100), status('run', 'running', 50)]
       })
     )
-    expect(d.needsYou.map((r) => [r.title, r.status, r.statusSince, r.workspace.worktreeTag])).toEqual([
-      ['oldest wait', 'needs-approval', 100, 'shard-2'],
-      ['newest wait', 'your-turn', 300, '']
+    expect(d.yourTurn.map((g) => [g.label, g.asks.map((a) => [a.row?.title, a.since, a.row?.workspace.worktreeTag])])).toEqual([
+      [
+        'Reply',
+        [
+          ['oldest wait', 100, 'shard-2'],
+          ['newest wait', 300, '']
+        ]
+      ]
     ])
   })
 })
@@ -166,8 +171,10 @@ describe('dashboard: your turn steps', () => {
         chatItems: { turn: [assistant('t', text(reply))], appr: [assistant('a', text(reply))], run: [assistant('r', text(reply))] }
       })
     )
-    const turnKey = d.needsYou.find((r) => r.title === 'turn')!.key
-    expect(d.steps).toEqual({ [turnKey]: ['Restart pnpm dev', 'Open the Board'] })
+    expect(d.yourTurn.map((g) => [g.kind, g.asks.map((a) => a.text)])).toEqual([
+      ['run', ['Restart pnpm dev']],
+      ['reply', ['Open the Board']]
+    ])
     expect(d.live.map((c) => [c.row.title, c.steps])).toEqual([
       ['turn', ['Restart pnpm dev', 'Open the Board']],
       ['approval', []],
@@ -183,7 +190,7 @@ describe('dashboard: your turn steps', () => {
         chatItems: { turn: [assistant('old', text(reply)), user('u', 'done'), assistant('new', text('All good, nothing to do.'))] }
       })
     )
-    expect(d.steps).toEqual({})
+    expect(d.yourTurn.flatMap((g) => g.asks.map((a) => [a.kind, a.text, a.done]))).toEqual([['reply', 'All good, nothing to do.', null]])
     expect(d.live[0].steps).toEqual([])
   })
 })
@@ -248,7 +255,7 @@ describe('dashboard: now building', () => {
 describe('dashboard: empty', () => {
   it('has every section empty when nothing is going on', () => {
     const d = dashboard(input({ hosted: [hosted('idle', 'idle')], observed: [observed('q', 'quiet', 'quiet')] }))
-    expect([d.needsYou, d.nowBuilding.rows, d.nowBuilding.hidden, d.live, d.usage]).toEqual([[], [], [], [], []])
+    expect([d.yourTurn, d.nowBuilding.rows, d.nowBuilding.hidden, d.live, d.usage]).toEqual([[], [], [], [], []])
   })
 })
 
@@ -280,10 +287,6 @@ describe('dashboard: accounts', () => {
       }
     })
   )
-
-  it('orders Needs you by account, longest wait first within each', () => {
-    expect(d.needsYou.map((r) => r.title)).toEqual(['home waits', 'work waits longest'])
-  })
 
   it('orders Live sessions by account, newest first within each', () => {
     expect(d.live.map((c) => c.row.title)).toEqual(['home running', 'home waits', 'work running', 'work waits longest'])
