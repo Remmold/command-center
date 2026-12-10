@@ -32,12 +32,3 @@ export function Panel({ title, count, empty, boxed = false, actions, children }:
   )
 }
 
-export function PanelColumns({ main, side }: { main: ReactNode; side: ReactNode }) {
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)] items-start gap-5">
-      {main}
-      {side}
-    </div>
-  )
-}
-

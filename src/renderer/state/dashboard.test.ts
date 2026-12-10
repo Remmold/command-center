@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../../shared/chatItems'
-import type { BoardFeature, ObservedSession, SessionStatus, SessionStatusEntry, Workspace } from '../../shared/types'
+import type { ObservedSession, SessionStatus, SessionStatusEntry, Workspace } from '../../shared/types'
 import { dashboard, type DashboardInput } from './dashboard'
 import type { Account } from './accounts'
 import type { HostedSessionInput } from './sessionList'
@@ -49,9 +49,6 @@ function input(over: Partial<DashboardInput> = {}): DashboardInput {
     observed: [],
     workspaces: WORKSPACES,
     identities: {},
-    board: { repoGroups: [] },
-    profiles: [],
-    usage: {},
     chatItems: {},
     observedTail: null,
     now: NOW,
@@ -195,67 +192,10 @@ describe('dashboard: your turn steps', () => {
   })
 })
 
-describe('dashboard: usage per account', () => {
-  it('has one row per profile with the same windows the strip shows', () => {
-    const d = dashboard(
-      input({
-        profiles: [
-          { id: 'default', name: 'Personal', loggedIn: true },
-          { id: 'work', name: 'Work', loggedIn: false }
-        ],
-        usage: {
-          default: {
-            profileId: 'default',
-            loggedIn: true,
-            account: { email: 'me@example.com', subscriptionType: 'Max' },
-            sevenDay: { utilization: 69, resetsAt: NOW + 3_600_000 },
-            updatedAt: NOW,
-            refreshing: false
-          }
-        }
-      })
-    )
-    expect(d.usage.map((u) => [u.label, u.plan, u.state, u.bars.map((b) => [b.label, b.percent])])).toEqual([
-      ['Personal', 'Max', 'ready', [['Weekly (7 day)', 69]]],
-      ['Work', null, 'not-logged-in', []]
-    ])
-  })
-})
-
-describe('dashboard: now building', () => {
-  it('lists active features with the status of the sessions open in their workspaces', () => {
-    const d = dashboard(
-      input({
-        hosted: [hosted('run', 'running', 'mm')],
-        statuses: [status('run', 'running', 10)],
-        board: {
-          repoGroups: [
-            {
-              repoGroupKey: 'key-mmorpg',
-              repoName: 'mmorpg',
-              features: [
-                {
-                  name: 'combat',
-                  state: 'active',
-                  progress: { done: 0, total: 1, lastNote: null },
-                  lastActivity: NOW - 60_000,
-                  tickets: [],
-                  sightings: [{ workspaceId: 'mm', worktreeTag: 'shard-2', specPath: null, progressPath: null, lastActivity: NOW - 60_000 }]
-                }
-              ]
-            }
-          ]
-        }
-      })
-    )
-    expect(d.nowBuilding.rows.map((r) => [r.featureName, r.status, r.worktreeTag])).toEqual([['combat', 'running', 'shard-2']])
-  })
-})
-
 describe('dashboard: empty', () => {
   it('has every section empty when nothing is going on', () => {
     const d = dashboard(input({ hosted: [hosted('idle', 'idle')], observed: [observed('q', 'quiet', 'quiet')] }))
-    expect([d.yourTurn, d.nowBuilding.rows, d.nowBuilding.hidden, d.live, d.usage]).toEqual([[], [], [], [], []])
+    expect([d.yourTurn, d.live]).toEqual([[], []])
   })
 })
 
@@ -265,26 +205,12 @@ describe('dashboard: accounts', () => {
     { profileId: 'p-work', name: 'Work', plan: 'Team', label: 'Work · Team', email: null }
   ]
   const WS = [workspace('wk', 'work-repo', '', 'p-work'), ...WORKSPACES]
-  const active = (name: string, workspaceId: string, at: number): BoardFeature => ({
-    name,
-    state: 'active',
-    progress: { done: 0, total: 1, lastNote: null },
-    lastActivity: at,
-    tickets: [],
-    sightings: [{ workspaceId, worktreeTag: '', specPath: null, progressPath: null, lastActivity: at }]
-  })
   const d = dashboard(
     input({
       workspaces: WS,
       accounts: ACCOUNTS,
       hosted: [hosted('w', 'work waits longest', 'wk'), hosted('h', 'home waits', 'cc'), hosted('wr', 'work running', 'wk'), hosted('hr', 'home running', 'mm')],
-      statuses: [status('w', 'your-turn', 100), status('h', 'needs-approval', 200), status('wr', 'running', 900), status('hr', 'running', 300)],
-      board: {
-        repoGroups: [
-          { repoGroupKey: 'key-work-repo', repoName: 'work-repo', features: [active('payroll', 'wk', NOW - 1_000)] },
-          { repoGroupKey: 'key-mmorpg', repoName: 'mmorpg', features: [active('combat', 'mm', NOW - 60_000)] }
-        ]
-      }
+      statuses: [status('w', 'your-turn', 100), status('h', 'needs-approval', 200), status('wr', 'running', 900), status('hr', 'running', 300)]
     })
   )
 
@@ -292,14 +218,9 @@ describe('dashboard: accounts', () => {
     expect(d.live.map((c) => c.row.title)).toEqual(['home running', 'home waits', 'work running', 'work waits longest'])
   })
 
-  it("orders Now building by account, a feature's account being that of its repo's workspace", () => {
-    expect(d.nowBuilding.rows.map((r) => r.featureName)).toEqual(['combat', 'payroll'])
-  })
-
   it('tags every row with its account', () => {
     expect(d.accountTags['hosted:w']).toBe('Work · Team')
     expect(d.accountTags['hosted:hr']).toBe('a@home.com · Max')
-    expect(d.accountTags['key-work-repo/payroll']).toBe('Work · Team')
   })
 
   it('shows no tags when there is only one account', () => {

@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
-import { useBoardStore } from './boardStore'
 import { useChatItemsStore } from './chatItemsStore'
 import { dashboard, type Dashboard, type ObservedTail } from './dashboard'
 import { useObservedStore } from './observedStore'
-import { useProfilesStore } from './profilesStore'
-import { useUsageStore } from './usageStore'
 import { useSessionSources } from './workSessions'
 import { useAccounts } from './useAccounts'
 import { useChatDrawerStore } from './chatDrawer'
@@ -22,9 +19,6 @@ function useObservedTail(): ObservedTail | null {
 
 export function useDashboard(now: number): Dashboard {
   const sources = useSessionSources()
-  const board = useBoardStore((s) => s.model)
-  const profiles = useProfilesStore((s) => s.profiles)
-  const usage = useUsageStore((s) => s.byProfile)
   const chatItems = useChatItemsStore((s) => s.items)
   const observedTail = useObservedTail()
   const accounts = useAccounts()
@@ -40,9 +34,6 @@ export function useDashboard(now: number): Dashboard {
     () =>
       dashboard({
         ...sources,
-        board,
-        profiles,
-        usage,
         chatItems,
         observedTail,
         now,
@@ -55,6 +46,6 @@ export function useDashboard(now: number): Dashboard {
         changes,
         commits
       }),
-    [sources, board, profiles, usage, chatItems, observedTail, now, accounts, drawerPaneId, streams, approvals, openedAt, testFlowsFolder, changes, commits]
+    [sources, chatItems, observedTail, now, accounts, drawerPaneId, streams, approvals, openedAt, testFlowsFolder, changes, commits]
   )
 }
