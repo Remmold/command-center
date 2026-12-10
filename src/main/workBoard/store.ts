@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { applyWorkStatus, boardView, EMPTY_BOARD, parseBoard, pruneBoard, type WorkBoard, type WorkBoardView } from '../../shared/workBoard'
+import { applyWorkStatus, boardView, dismissAsk, EMPTY_BOARD, parseBoard, pruneBoard, type WorkBoard, type WorkBoardView } from '../../shared/workBoard'
 import { parseWorkStatus, type WorkStatusBlock } from '../../shared/workStatus'
 
 const DEBOUNCE_MS = 500
@@ -20,6 +20,8 @@ export interface WorkBoardStore {
   /** Applies every work-status block of a finished top-level assistant message. */
   event: (paneId: string, event: unknown) => void
   list: () => WorkBoardView
+  /** Removes one ask, e.g. one whose session closed and can no longer clear it. */
+  dismiss: (key: string, text: string) => void
   onChange: (cb: (view: WorkBoardView) => void) => () => void
   /** Writes a pending change now. Never rejects. */
   flush: () => Promise<void>
@@ -114,6 +116,7 @@ export function createWorkBoardStore({ file, now = Date.now, debounceMs = DEBOUN
       set(pruneBoard(board, now()))
       return boardView(board, now())
     },
+    dismiss: (key, text) => set(dismissAsk(board, key, text)),
     onChange: (cb) => {
       listeners.push(cb)
       return () => {

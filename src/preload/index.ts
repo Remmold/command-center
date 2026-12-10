@@ -336,7 +336,8 @@ const api: RendererApi = {
       ipcRenderer.on(IPC.WORK_BOARD_CHANGED, handler)
       return () => ipcRenderer.off(IPC.WORK_BOARD_CHANGED, handler)
     },
-    commits: (workspaceIds: readonly string[]): Promise<RecentCommit[]> => ipcRenderer.invoke(IPC.WORK_BOARD_COMMITS, workspaceIds)
+    commits: (workspaceIds: readonly string[]): Promise<RecentCommit[]> => ipcRenderer.invoke(IPC.WORK_BOARD_COMMITS, workspaceIds),
+    dismiss: (streamKey: string, text: string): void => ipcRenderer.send(IPC.WORK_BOARD_DISMISS, streamKey, text)
   },
   backgroundProcesses: {
     list: (): Promise<BackgroundProcessesEntry[]> => ipcRenderer.invoke(IPC.BACKGROUND_PROCESSES_LIST),

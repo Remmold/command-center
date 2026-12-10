@@ -577,6 +577,9 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     await workBoardRead
     return workBoard.list()
   })
+  ipcMain.on(IPC.WORK_BOARD_DISMISS, (_e, key: unknown, text: unknown) => {
+    if (typeof key === 'string' && typeof text === 'string') workBoard.dismiss(key, text)
+  })
   ipcMain.handle(IPC.WORK_BOARD_COMMITS, async (_e, ids: unknown) => {
     if (!Array.isArray(ids)) return []
     const wanted = new Set(ids.filter((id): id is string => typeof id === 'string'))

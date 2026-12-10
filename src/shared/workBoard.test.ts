@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyWorkStatus, boardView, DAY_MS, EMPTY_BOARD, parseBoard, pruneBoard, streamKey, type StreamWriter, type WorkBoard } from './workBoard'
+import { applyWorkStatus, boardView, DAY_MS, dismissAsk, EMPTY_BOARD, parseBoard, pruneBoard, streamKey, type StreamWriter, type WorkBoard } from './workBoard'
 import type { WorkStatusBlock } from './workStatus'
 
 const writer: StreamWriter = { paneId: 'p1', sessionId: 's1', cwd: 'C:\\repo', repoName: 'repo' }
@@ -24,6 +24,15 @@ describe('work board', () => {
     let board = apply(EMPTY_BOARD, { asks: [{ kind: 'test', text: 'retest' }] })
     board = apply(board, { asks: [{ kind: 'test', text: 'retest' }, { kind: 'run', text: 'restart' }] }, T0 + HOUR)
     expect(board.streams.card.asks.map((a) => a.firstSeenAt)).toEqual([T0, T0 + HOUR])
+  })
+
+  it('dismisses one ask until a later block repeats it', () => {
+    const board = apply(EMPTY_BOARD, { asks: [{ kind: 'test', text: 'retest' }, { kind: 'run', text: 'restart' }] })
+    const dismissed = dismissAsk(board, 'card', 'retest')
+    expect(dismissed.streams.card.asks.map((a) => a.text)).toEqual(['restart'])
+    expect(dismissAsk(dismissed, 'card', 'retest')).toBe(dismissed)
+    expect(dismissAsk(board, 'gone', 'retest')).toBe(board)
+    expect(apply(dismissed, { asks: [{ kind: 'test', text: 'retest' }] }, T0 + HOUR).streams.card.asks.map((a) => a.text)).toEqual(['retest'])
   })
 
   it('keys streams by trimmed, lower-cased name', () => {

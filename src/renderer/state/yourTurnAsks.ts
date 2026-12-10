@@ -35,6 +35,8 @@ export interface TurnAsk {
   row: HostedRow | null
   repoName: string
   stream?: string
+  /** The board stream a board ask belongs to; what Dismiss removes it from. */
+  streamKey?: string
   /** Epoch ms it first appeared. */
   since: number
   /** The session's chat was on screen after the ask appeared. */
@@ -130,6 +132,7 @@ export function yourTurnGroups(input: YourTurnInput): TurnGroup[] {
         row,
         repoName: row?.repoName ?? stream.updatedBy.repoName,
         stream: stream.name,
+        streamKey: stream.key,
         since: ask.firstSeenAt,
         seen: seen(paneId, ask.firstSeenAt),
         done: row ? doneText(ask.text) : null,

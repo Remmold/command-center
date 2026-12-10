@@ -88,6 +88,7 @@ export const IPC = {
   WORK_BOARD_LIST: 'workBoard:list',
   WORK_BOARD_CHANGED: 'workBoard:changed',
   WORK_BOARD_COMMITS: 'workBoard:commits',
+  WORK_BOARD_DISMISS: 'workBoard:dismiss',
   BACKGROUND_PROCESSES_LIST: 'backgroundProcesses:list',
   BACKGROUND_PROCESSES_CHANGED: 'backgroundProcesses:changed',
   BACKGROUND_PROCESSES_PORT_OPEN: 'backgroundProcesses:portOpen',

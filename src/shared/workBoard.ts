@@ -115,6 +115,13 @@ export function applyWorkStatus(board: WorkBoard, block: WorkStatusBlock, writer
   return { streams: { ...board.streams, [key]: stream }, changes: [...board.changes, ...changes] }
 }
 
+/** The board without the stream's ask of that text; the same object when there is none. A later block that repeats it brings it back. */
+export function dismissAsk(board: WorkBoard, key: string, text: string): WorkBoard {
+  const stream = board.streams[key]
+  if (!stream?.asks.some((a) => a.text === text)) return board
+  return { ...board, streams: { ...board.streams, [key]: { ...stream, asks: stream.asks.filter((a) => a.text !== text) } } }
+}
+
 /** The board without done streams a day past done and changes from before yesterday; the same object when nothing went. */
 export function pruneBoard(board: WorkBoard, now: number): WorkBoard {
   const since = startOfYesterday(now)

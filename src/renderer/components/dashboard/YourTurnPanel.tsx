@@ -1,4 +1,4 @@
-import { Check, FlaskConical, Inbox, MessageSquare } from 'lucide-react'
+import { Check, FlaskConical, Inbox, MessageSquare, X } from 'lucide-react'
 import { APPROVALS_SHORTCUT } from '../../hooks/useKeyboardShortcuts'
 import { useApprovalInboxStore } from '../../state/approvalInboxStore'
 import { useChatMediaStore } from '../../state/chatMediaStore'
@@ -61,7 +61,21 @@ function openInApprovals(ask: TurnAsk): void {
   if (ask.requestId) inbox.select(ask.requestId)
 }
 
-function AskActions({ ask }: { ask: TurnAsk & { row: NonNullable<TurnAsk['row']> } }) {
+function AskActions({ ask }: { ask: TurnAsk }) {
+  const { row, streamKey } = ask
+  return (
+    <>
+      {row && <RowActions ask={{ ...ask, row }} />}
+      {streamKey !== undefined && (
+        <IconButton label="Dismiss" tooltip="Remove this ask; it comes back if the session asks again" onClick={() => window.api.workBoard.dismiss(streamKey, ask.text)}>
+          <X size={14} strokeWidth={2} />
+        </IconButton>
+      )}
+    </>
+  )
+}
+
+function RowActions({ ask }: { ask: TurnAsk & { row: NonNullable<TurnAsk['row']> } }) {
   const paneId = ask.row.paneId
   return (
     <>
@@ -97,7 +111,7 @@ function AskRow({ ask, now, account, selected }: { ask: TurnAsk; now: number; ac
       active={selected}
       disabled={!row}
       tooltip={[ask.text, where, ask.source === 'guessed' ? 'Guessed from the last reply' : ''].filter(Boolean).join('\n')}
-      actions={row ? <AskActions ask={{ ...ask, row }} /> : undefined}
+      actions={row || ask.streamKey !== undefined ? <AskActions ask={ask} /> : undefined}
     >
       <span className={`flex min-w-0 flex-1 items-center gap-2 ${ask.seen ? 'opacity-60' : ''}`}>
         {row && <RepoIcon repoGroupKey={row.workspace.repoGroupKey} repoName={row.workspace.repoName} size="sm" />}
