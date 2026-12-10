@@ -69,7 +69,7 @@ One thing only Andreas can do for a session, with a kind: test, tell (tell or se
 _Avoid_: Task, request, todo
 
 **Your turn section**:
-The Dashboard section listing every ask, grouped by kind (Approve, Answer, Test, Tell, Decide, Run, Review, Reply). An ask that appeared before its session's chat was last on screen is dimmed and sorted after the new ones. Done sends "Done: <ask>" to the session as if typed. Not the session status Your turn, which is one of its sources.
+The Dashboard section listing every ask, grouped by kind (Approve, Answer, Test, Tell, Decide, Run, Review, Reply). An ask that appeared before its session's chat was last on screen is dimmed and sorted after the new ones. Done sends "Done: <ask>" to the session as if typed. Dismiss removes a work-status ask from its stream, also once its session has closed; a later block that repeats it brings it back. Not the session status Your turn, which is one of its sources.
 _Avoid_: Needs you (its old name), inbox (that is the Approval inbox)
 
 **Quick reply**:

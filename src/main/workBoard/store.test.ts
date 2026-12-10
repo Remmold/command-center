@@ -62,6 +62,18 @@ describe('work board store', () => {
     expect(again.list()).toEqual(store.list())
   })
 
+  it('saves a dismissed ask as gone', async () => {
+    const store = open()
+    await store.load()
+    store.event('p1', assistant(status))
+    store.dismiss('card', 'retest')
+    expect(store.list().streams[0].asks).toEqual([])
+    await store.flush()
+    const again = open()
+    await again.load()
+    expect(again.list().streams[0].asks).toEqual([])
+  })
+
   it('does not write when nothing changed', async () => {
     const store = open()
     await store.load()

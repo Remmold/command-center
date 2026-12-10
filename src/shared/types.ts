@@ -722,6 +722,8 @@ export interface RendererApi {
     onChanged: (cb: (view: WorkBoardView) => void) => () => void
     /** The last 6 hours' commits in these workspaces; unknown ids, missing folders and non-git folders give none. */
     commits: (workspaceIds: readonly string[]) => Promise<RecentCommit[]>
+    /** Removes one ask from a stream, until a later block repeats it. */
+    dismiss: (streamKey: string, text: string) => void
   }
   backgroundProcesses: {
     list: () => Promise<BackgroundProcessesEntry[]>
