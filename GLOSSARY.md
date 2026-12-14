@@ -12,6 +12,10 @@ _Avoid_: Project (in new UI text), folder, repo
 A named Claude login that a workspace uses. Every workspace uses exactly one. The default profile is the login Andreas already has; it is shown as "Personal" until renamed.
 _Avoid_: Licence, account, user
 
+**Provider**:
+The service a session runs on: Claude, on an account profile, or Google, through the signed-in Antigravity CLI. Each workspace has a default provider that New session uses; a session keeps the provider it started on. "Gemini" names models, not the provider: Google also serves Claude models.
+_Avoid_: Backend, engine, vendor
+
 **Account**:
 How an account profile is shown: its name and plan, e.g. "Work · Team". The plan is the Claude subscription the login has. Each profile has an editable short name; the email appears only in tooltips and Settings. Projects and their sessions are grouped by account in Work, the Dashboard, the Board and Settings.
 _Avoid_: Subscription, licence
