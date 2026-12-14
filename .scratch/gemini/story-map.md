@@ -12,11 +12,11 @@
 | 8 | 03 | `src/main/agy/session.test.ts` (allow, deny, never auto-allow, cancel), `e2e/google.spec.ts` |
 | 9 | 02, 03 | `src/main/agy/session.test.ts` (Running, Needs approval, Your turn) |
 | 10 | 02 | `src/main/agy/session.test.ts` (cancels slow turn and next prompt works) |
-| 11 | 04 | |
-| 12 | 04 | |
+| 11 | 04 | `src/main/agy/session.test.ts`, `src/renderer/state/googleControls.test.ts` |
+| 12 | 04 | `src/main/agy/session.test.ts`, `src/renderer/state/googleControls.test.ts` |
 | 13 | 05 | |
 | 14 | 05 | |
 | 15 | 06 | `src/main/usage/googleUsage.test.ts`, `src/renderer/state/usageModel.test.ts` |
 | 16 | 02, 07 | `src/main/agy/session.test.ts` (missing / signed-out agy; Claude unaffected) |
 | 17 | 02 | `src/main/agy/session.test.ts` (whole agy process tree killed on stop) |
-| 18 | 04 | |
+| 18 | 04 | `src/renderer/state/googleControls.test.ts` |

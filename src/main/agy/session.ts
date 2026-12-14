@@ -5,7 +5,7 @@ import type { EventCallback, ExitCallback, InitCallback } from '../claude/sessio
 import { AcpClient, type JsonRpcParams } from './acpClient'
 import { locateAgy } from './locator'
 import { extractToolResult, mapAcpTool } from './tools'
-import { AcpTurnTranslator, formatAgyError, parseAcpInit } from './translate'
+import { AcpTurnTranslator, formatAgyError, fromAcpMode, parseAcpInit, toAcpMode } from './translate'
 
 export interface GoogleSessionOptions extends ClaudeStartOptions {
   onEvent: EventCallback
@@ -22,6 +22,9 @@ export class GoogleSession {
   private init: SessionInit | null = null
   private sessionId: string | null = null
   private currentModel = ''
+  private currentModelValue = ''
+  private currentEffort: string | undefined = undefined
+  private currentMode = 'default'
   private sessionTitle: string | null = null
   private translator: AcpTurnTranslator | null = null
   private seenToolCalls = new Set<string>()
@@ -53,11 +56,22 @@ export class GoogleSession {
       }
     })
 
-    this.handshake = this.startHandshake(options.onInit)
+    this.handshake = this.startHandshake(options)
     this.promptQueue = this.handshake.then(() => undefined)
   }
 
-  private async startHandshake(onInit: InitCallback): Promise<boolean> {
+  private syncConfigOptions(rawOptions: unknown): void {
+    if (!Array.isArray(rawOptions)) return
+    for (const opt of rawOptions) {
+      if (!isRecord(opt) || typeof opt.id !== 'string' || typeof opt.currentValue !== 'string') continue
+      if (opt.id === 'model') this.currentModelValue = opt.currentValue
+      if (opt.id === 'thought_level') this.currentEffort = opt.currentValue
+      if (opt.id === 'mode') this.currentMode = fromAcpMode(opt.currentValue)
+    }
+    this.currentModel = this.currentEffort ? `${this.currentModelValue}-${this.currentEffort}` : this.currentModelValue
+  }
+
+  private async startHandshake(options: GoogleSessionOptions): Promise<boolean> {
     try {
       await this.client.request('initialize', {
         protocolVersion: 1,
@@ -70,15 +84,46 @@ export class GoogleSession {
       const parsed = parseAcpInit(created)
       this.sessionId = parsed.sessionId
       this.currentModel = parsed.modelId
-      this.init = parsed.init
-      onInit(this.paneId, parsed.init)
+      this.currentModelValue = parsed.modelValue
+      this.currentEffort = parsed.thoughtLevel
+      this.currentMode = parsed.permissionMode
+
+      if (options.model && options.model !== 'default' && options.model !== this.currentModelValue) {
+        const res = await this.client.request('session/set_config_option', {
+          sessionId: this.sessionId,
+          configId: 'model',
+          value: options.model
+        })
+        this.syncConfigOptions(res.configOptions)
+      }
+      if (options.effort && options.effort !== this.currentEffort) {
+        const res = await this.client.request('session/set_config_option', {
+          sessionId: this.sessionId,
+          configId: 'thought_level',
+          value: options.effort
+        })
+        this.syncConfigOptions(res.configOptions)
+      }
+      if (options.permissionMode) {
+        const acpMode = toAcpMode(options.permissionMode)
+        if (acpMode && fromAcpMode(acpMode) !== this.currentMode) {
+          await this.client.request('session/set_mode', {
+            sessionId: this.sessionId,
+            modeId: acpMode
+          })
+          this.currentMode = fromAcpMode(acpMode)
+        }
+      }
+
+      this.init = { ...parsed.init, permissionMode: this.currentMode }
+      options.onInit(this.paneId, this.init)
       this.onEvent(this.paneId, {
         type: 'system',
         subtype: 'init',
         session_id: parsed.sessionId,
         cwd: this.cwd,
-        model: parsed.modelId,
-        permissionMode: parsed.permissionMode,
+        model: this.currentModel,
+        permissionMode: this.currentMode,
         slash_commands: [],
         mcp_servers: []
       })
@@ -261,6 +306,69 @@ export class GoogleSession {
       const description = typeof fields.description === 'string' ? fields.description : ''
       const fallback = description.trim().split(/\s+/).slice(0, 5).join(' ')
       return { title: this.sessionTitle || fallback || 'New session' }
+    }
+    if (subtype === 'get_settings') {
+      const ready = await this.handshake
+      if (!ready || !this.sessionId) throw new Error('Google session is not ready')
+      return {
+        applied: {
+          model: this.currentModelValue,
+          ...(this.currentEffort ? { effort: this.currentEffort } : {})
+        }
+      }
+    }
+    if (subtype === 'apply_flag_settings') {
+      const ready = await this.handshake
+      if (!ready || !this.sessionId) throw new Error('Google session is not ready')
+      const settings = isRecord(fields.settings) ? fields.settings : {}
+      if (typeof settings.model === 'string' && settings.model !== '' && settings.model !== 'default') {
+        const res = await this.client.request('session/set_config_option', {
+          sessionId: this.sessionId,
+          configId: 'model',
+          value: settings.model
+        })
+        this.syncConfigOptions(res.configOptions)
+      }
+      if (typeof settings.effortLevel === 'string' && settings.effortLevel !== '') {
+        const res = await this.client.request('session/set_config_option', {
+          sessionId: this.sessionId,
+          configId: 'thought_level',
+          value: settings.effortLevel
+        })
+        this.syncConfigOptions(res.configOptions)
+      }
+      return {
+        applied: {
+          model: this.currentModelValue,
+          ...(this.currentEffort ? { effort: this.currentEffort } : {})
+        }
+      }
+    }
+    if (subtype === 'set_permission_mode') {
+      const ready = await this.handshake
+      if (!ready || !this.sessionId) throw new Error('Google session is not ready')
+      const requested = typeof fields.mode === 'string' ? fields.mode : ''
+      const acpMode = toAcpMode(requested)
+      if (!acpMode) {
+        throw new Error(
+          requested === 'bypassPermissions'
+            ? 'Bypass permissions is not supported in Google sessions'
+            : `Permission mode not supported in Google sessions: ${requested}`
+        )
+      }
+      await this.client.request('session/set_mode', {
+        sessionId: this.sessionId,
+        modeId: acpMode
+      })
+      this.currentMode = fromAcpMode(acpMode)
+      this.onEvent(this.paneId, {
+        type: 'system',
+        subtype: 'status',
+        status: null,
+        permissionMode: this.currentMode,
+        session_id: this.sessionId
+      })
+      return { mode: this.currentMode }
     }
     throw new Error(`Not supported in Google sessions: ${subtype}`)
   }

@@ -26,6 +26,7 @@ import { closeChatHalf, openSession, splitChat } from '../../state/sessionNaviga
 import { usePaneStatus } from '../../state/sessionStatusStore'
 import { IDE_PANELS_SHORTCUT, SHELL_DRAWER_SHORTCUT } from '../../hooks/useKeyboardShortcuts'
 import { itemsToMarkdown } from '../chat/exportMarkdown'
+import { providerControls } from '../chat/providerControls'
 import { pickPastSession } from '../../state/launcherStore'
 import { AccountMismatchNotice, HostedAccountBadge, ObservedAccountBadge } from './ChatAccountBadge'
 import { CurrentTicketStrip } from './CurrentTicketStrip'
@@ -85,6 +86,7 @@ interface HostedProps {
 
 export function HostedSessionHeader({ workspace, view, session, place }: HostedProps) {
   const status = usePaneStatus(session.id)
+  const controls = providerControls(session.provider)
   const toggleIdePanels = useProjectViewsStore((s) => s.toggleIdePanels)
   const toggleShellDrawer = useProjectViewsStore((s) => s.toggleShellDrawer)
   const drawerOpen = view.shellDrawerOpen && view.shellTabs.length > 0
@@ -123,15 +125,15 @@ export function HostedSessionHeader({ workspace, view, session, place }: HostedP
         }
       >
         <HeaderRow icon={<SessionIdentity workspace={workspace} />} title={session.title}>
-          {session.provider === 'google' ? (
-            <Badge tooltip="Runs on Google (agy)">Google</Badge>
-          ) : (
+          {controls.accountSwitching ? (
             <HostedAccountBadge workspace={workspace} paneId={session.id} />
+          ) : (
+            <Badge tooltip="Runs on Google (agy)">Google</Badge>
           )}
           <StatusTag status={status} />
         </HeaderRow>
       </Toolbar>
-      {session.provider !== 'google' && <AccountMismatchNotice workspace={workspace} paneId={session.id} />}
+      {controls.accountSwitching && <AccountMismatchNotice workspace={workspace} paneId={session.id} />}
       <CurrentTicketStrip workspace={workspace} paneId={session.id} />
     </>
   )
@@ -140,6 +142,7 @@ export function HostedSessionHeader({ workspace, view, session, place }: HostedP
 function ChatMenu({ workspace, view, session }: { workspace: Workspace; view: ProjectView; session: ClaudeChatSession }) {
   const menu = useMenu()
   const store = useProjectViewsStore
+  const controls = providerControls(session.provider)
 
   const act = (fn: () => void) => () => {
     menu.close()
@@ -174,7 +177,7 @@ function ChatMenu({ workspace, view, session }: { workspace: Workspace; view: Pr
   }
 
   const clear = () => {
-    const ok = confirm('Clear this session? Messages and the claude session id will be wiped (process restarts fresh on next send).')
+    const ok = confirm('Clear this session? Messages and the saved session id will be wiped (process restarts fresh on next send).')
     if (!ok) return
     window.api.claude.stop(session.id)
     useChatItemsStore.getState().clearItems(session.id)
@@ -196,23 +199,28 @@ function ChatMenu({ workspace, view, session }: { workspace: Workspace; view: Pr
             description="keeps workspace default"
             onClick={act(() => newOnProvider(otherProvider))}
           />
-          {MODELS.map((m) => (
-            <MenuItem key={m} icon={MessageCirclePlus} label={`new ${m} session here`} onClick={act(() => newChat(m))} />
-          ))}
-          <MenuItem
-            icon={History}
-            label="load past session…"
-            description="resume any previous claude session in this workspace"
-            onClick={act(() => pickPastSession(view.projectId))}
-          />
+          {controls.slashMenu &&
+            MODELS.map((m) => (
+              <MenuItem key={m} icon={MessageCirclePlus} label={`new ${m} session here`} onClick={act(() => newChat(m))} />
+            ))}
+          {controls.slashMenu && (
+            <MenuItem
+              icon={History}
+              label="load past session…"
+              description="resume any previous claude session in this workspace"
+              onClick={act(() => pickPastSession(view.projectId))}
+            />
+          )}
           <MenuItem icon={Copy} label="duplicate session" description="copy model + perms, fresh history" onClick={act(duplicate)} />
           <MenuItem icon={Download} label="export to markdown…" description="save the conversation as .md" onClick={act(() => void exportMarkdown())} />
-          <MenuItem
-            icon={PieChart}
-            label="show /usage"
-            description="how to view subscription usage"
-            onClick={act(() => alert('Type /usage in the input and press Enter to see your subscription usage breakdown.'))}
-          />
+          {controls.slashMenu && (
+            <MenuItem
+              icon={PieChart}
+              label="show /usage"
+              description="how to view subscription usage"
+              onClick={act(() => alert('Type /usage in the input and press Enter to see your subscription usage breakdown.'))}
+            />
+          )}
           <MenuItem icon={Trash2} label="clear session" description="wipe items + session id (process restarts fresh)" onClick={act(clear)} />
         </PopoverMenu>
       </Popover>

@@ -1,6 +1,7 @@
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROVIDER,
+  GOOGLE_USAGE_PROFILE_ID,
   type ClaudeStartOptions,
   type ControlResult,
   type SessionProvider,
@@ -103,7 +104,7 @@ class ClaudeManager {
             })
       if (this.incomingFactory) session.setIncomingHandler(this.incomingFactory(paneId))
       this.sessions.set(paneId, session)
-      this.profileIds.set(paneId, profileId)
+      this.profileIds.set(paneId, provider === 'google' ? GOOGLE_USAGE_PROFILE_ID : profileId)
       this.providers.set(paneId, provider)
       for (const cb of this.spawnListeners) cb(paneId, cwd)
       return { ok: true }

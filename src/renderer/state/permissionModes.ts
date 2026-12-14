@@ -1,3 +1,5 @@
+import type { SessionProvider } from '../../shared/types'
+
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions' | 'dontAsk'
 
 const ALL_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions', 'dontAsk']
@@ -31,6 +33,13 @@ export function availableModes({ current, autoAvailable, bypassAvailable }: Mode
   if (autoAvailable || current === 'auto') modes.push('auto')
   if (bypassAvailable) modes.push('bypassPermissions')
   return modes
+}
+
+const GOOGLE_MODES: PermissionMode[] = ['default', 'acceptEdits', 'auto', 'plan']
+
+/** Google sessions offer Default, Accept edits, Auto and Plan; Bypass is never offered. */
+export function availableModesForProvider(provider: SessionProvider, availability: ModeAvailability): PermissionMode[] {
+  return provider === 'google' ? [...GOOGLE_MODES] : availableModes(availability)
 }
 
 export function nextMode(modes: PermissionMode[], current: PermissionMode): PermissionMode {

@@ -48,7 +48,8 @@ import { isFirstPrompt, noteClaudeSessionId, requestClaudeTitle } from '../../st
 import { useApprovalsStore } from '../../state/approvalsStore'
 import { useAccountSwitchStore } from '../../state/accountSwitchStore'
 import { useFreshStartStore } from '../../state/freshStartStore'
-import { availableModes, initialMode, isPermissionMode, migrateMode, nextMode, type PermissionMode } from '../../state/permissionModes'
+import { availableModesForProvider, initialMode, isPermissionMode, migrateMode, nextMode, type PermissionMode } from '../../state/permissionModes'
+import { providerControls } from './providerControls'
 import { NOT_RUNNING, controlOnceStarted } from './launchGate'
 import { switchSessionMode } from '../../state/sessionMode'
 import type { ApprovalRequest } from '../../../shared/approval'
@@ -70,7 +71,7 @@ import { Brain } from 'lucide-react'
 import { RemoteControlPill } from './RemoteControlPill'
 import { REMOTE_CONTROL_COMMAND, REMOTE_CONTROL_DESCRIPTION, isRemoteControlCommand, remoteControlOffered } from './remoteControl'
 import { remoteControlOf, useRemoteControlStore } from '../../state/remoteControlStore'
-import { DEFAULT_PROFILE_ID, DEFAULT_PROVIDER, THINKING_BUDGET, type SessionProvider } from '../../../shared/types'
+import { DEFAULT_PROFILE_ID, DEFAULT_PROVIDER, THINKING_BUDGET, type CliCommand, type SessionProvider } from '../../../shared/types'
 import type {
   ClaudeAssistantEvent,
   ClaudeEvent,
@@ -83,6 +84,8 @@ import type {
 const EMPTY_ITEMS: ChatItem[] = []
 const EMPTY_REQUESTS: ApprovalRequest[] = []
 const EMPTY_HELD: HeldPrompt[] = []
+const EMPTY_COMMANDS: CliCommand[] = []
+const EMPTY_ACTIONS: readonly LocalAction[] = []
 const NO_TASKS = {}
 const NO_FOREGROUND: ForegroundCalls = new Map()
 const TASK_EVENTS: ReadonlySet<string> = new Set(['task_started', 'task_progress', 'task_notification', 'task_updated'])
@@ -230,13 +233,17 @@ export const ChatView = memo(function ChatView({
   const suggestionsPausedRef = useRef(false)
   const launchedSuggestionsRef = useRef(false)
   const launchCountRef = useRef(0)
-  const choice = useModelChoice(paneId, { model, effort }, profileId)
+  const controls = providerControls(provider)
+  const choice = useModelChoice(paneId, { model, effort }, profileId, provider)
   const mode = migrateMode(permissionMode)
   const autoAvailable = choice.entry?.supportsAutoMode === true
   // A running process can switch to bypass only if it was launched allowing it.
   const bypassAllowed = processRunning ? launchedBypassRef.current === true : allowBypassSetting
   const bypassAvailable = bypassAllowed || launchedModeRef.current === 'bypassPermissions' || mode === 'bypassPermissions'
-  const modes = useMemo(() => availableModes({ current: mode, autoAvailable, bypassAvailable }), [mode, autoAvailable, bypassAvailable])
+  const modes = useMemo(
+    () => availableModesForProvider(provider, { current: mode, autoAvailable, bypassAvailable }),
+    [provider, mode, autoAvailable, bypassAvailable]
+  )
 
   const note = (text: string): void => appendItems(paneId, [{ kind: 'system', id: crypto.randomUUID(), text, at: Date.now() }])
 
@@ -259,6 +266,7 @@ export const ChatView = memo(function ChatView({
     useProjectViewsStore.getState().setSessionModel(paneId, value)
     const picked = choice.models.find((m) => m.value === value)
     note(`Set model to ${picked ? versionedName(picked) : value}`)
+    if (provider === 'google') return
     useModelStore.getState().recordPick(pickProfile(), { model: value })
     await useModelStore.getState().saveDefaults({ model: setting })
   }
@@ -267,6 +275,7 @@ export const ChatView = memo(function ChatView({
     if (!(await applyFlags({ effortLevel: level }))) return
     useProjectViewsStore.getState().setSessionEffort(paneId, level)
     note(`Set effort to ${effortLabel(level)}`)
+    if (provider === 'google') return
     useModelStore.getState().recordPick(pickProfile(), { effort: level })
     const resolvedModel = useModelStore.getState().applied[paneId]?.model ?? choice.entry?.resolvedModel
     if (resolvedModel) await useModelStore.getState().saveDefaults({ effort: { resolvedModel, level } })
@@ -290,7 +299,9 @@ export const ChatView = memo(function ChatView({
   }
 
   const pickMode = async (next: PermissionMode): Promise<void> => {
-    if ((await setMode(next)) && DEFAULT_WORTHY.has(next)) useProjectViewsStore.getState().setDefaultPermissionMode(next)
+    if ((await setMode(next)) && provider !== 'google' && DEFAULT_WORTHY.has(next)) {
+      useProjectViewsStore.getState().setDefaultPermissionMode(next)
+    }
   }
 
   const registerInputFocus = useCallback(
@@ -635,10 +646,14 @@ export const ChatView = memo(function ChatView({
     setError(null)
     if (provider === 'google') {
       launchCountRef.current += 1
+      const googleMode = mode === 'bypassPermissions' ? 'default' : mode
       const res = await window.api.claude.start({
         paneId,
         cwd,
         provider: 'google',
+        ...(model && model !== DEFAULT_MODEL ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        permissionMode: googleMode,
         resumeSessionId
       })
       if (!res.ok) {
@@ -646,6 +661,7 @@ export const ChatView = memo(function ChatView({
         if (resumeSessionId) useProjectViewsStore.getState().clearClaudeSessionId(paneId)
         return false
       }
+      if (res.profileId) useSessionInitStore.getState().started(paneId, res.profileId)
       startedRef.current = true
       setProcessRunning(true)
       return true
@@ -765,7 +781,7 @@ export const ChatView = memo(function ChatView({
    * `origin` is set for a prompt the app wrote: its kind is kept on its item, and its title names a new session.
    */
   const handleSend = async (text: string, attachments: readonly PromptAttachment[] = [], origin?: AppOrigin): Promise<boolean> => {
-    if (attachments.length === 0 && remoteControlShown && isRemoteControlCommand(text)) {
+    if (attachments.length === 0 && controls.remoteControl && remoteControlShown && isRemoteControlCommand(text)) {
       void toggleRemoteControl()
       return true
     }
@@ -876,24 +892,28 @@ export const ChatView = memo(function ChatView({
       <>
         <ModelPicker models={choice.models} current={choice.selection} pill={choice.pill} onSelectModel={onSelectModel} openSignal={modelMenuSignal} />
         <EffortPicker level={choice.effort} levels={choice.levels} onSelect={onSelectEffort} />
-        <Button variant="ghost" pressed={thinking} onClick={onToggleThinking} tooltip="Toggle extended thinking mode">
-          <Brain size={13} strokeWidth={2} />
-          <span className="input-footer-wide">Thinking</span>
-        </Button>
+        {controls.thinkingToggle && (
+          <Button variant="ghost" pressed={thinking} onClick={onToggleThinking} tooltip="Toggle extended thinking mode">
+            <Brain size={13} strokeWidth={2} />
+            <span className="input-footer-wide">Thinking</span>
+          </Button>
+        )}
       </>
     ),
-    [choice, modelMenuSignal, thinking, onSelectModel, onSelectEffort, onToggleThinking]
+    [choice, controls.thinkingToggle, modelMenuSignal, thinking, onSelectModel, onSelectEffort, onToggleThinking]
   )
   const footerEnd = useMemo(
     () => (
       <>
-        {indicator && <ContextPie indicator={indicator} onCompact={onCompact} />}
+        {controls.contextView && indicator && <ContextPie indicator={indicator} onCompact={onCompact} />}
         {/* The extension's footer rule: once unavailable, only a connected session keeps its pill. */}
-        {(remoteControl.status === 'connected' || remoteControlAvailable !== false) && <RemoteControlPill state={remoteControl} />}
+        {controls.remoteControl && (remoteControl.status === 'connected' || remoteControlAvailable !== false) && (
+          <RemoteControlPill state={remoteControl} />
+        )}
         <PermissionModePicker mode={mode} modes={modes} onSelect={onSelectMode} />
       </>
     ),
-    [indicator, remoteControl, remoteControlAvailable, mode, modes, onCompact, onSelectMode]
+    [controls.contextView, controls.remoteControl, indicator, remoteControl, remoteControlAvailable, mode, modes, onCompact, onSelectMode]
   )
   const commands = useMemo(
     () => sessionInit?.commands ?? initCommandNames.map((name) => ({ name, description: '', argumentHint: '', aliases: [], builtin: false })),
@@ -908,7 +928,7 @@ export const ChatView = memo(function ChatView({
 
   return (
     <div ref={paneRef} data-chat-pane className="flex h-full min-h-0 flex-col" onKeyDown={handlePaneKeyDown}>
-      <HostedMediaTabs paneId={paneId} cwd={cwd} agents={agents} transcriptOnly={transcriptOnly}>
+      <HostedMediaTabs paneId={paneId} cwd={cwd} agents={agents} transcriptOnly={transcriptOnly} hideAgents={!controls.subagents}>
         <LastPromptStrip items={items} held={held} scrollRef={scrollRef} onLeaveBottom={leaveBottom} />
         <div ref={scrollRef} tabIndex={-1} data-transcript="" className="flex-1 overflow-y-auto px-5 py-4 focus:outline-none">
           {/* Positioned so the screen-reader status below stays inside the scroll box instead of stretching the Layer stack. */}
@@ -952,7 +972,7 @@ export const ChatView = memo(function ChatView({
           </div>
         </div>
       </HostedMediaTabs>
-      <AgentsStillWorking paneId={paneId} turnActive={turnActive} transcript={transcript} />
+      {controls.subagents && <AgentsStillWorking paneId={paneId} turnActive={turnActive} transcript={transcript} />}
       <QuickReplies onSend={sendQuickReply} />
       <InputBox
         busy={turnActive}
@@ -963,8 +983,8 @@ export const ChatView = memo(function ChatView({
         onInterrupt={onInterrupt}
         suggestion={suggestion}
         onDismissSuggestion={onDismissSuggestion}
-        commands={commands}
-        localActions={remoteControlShown ? WITH_REMOTE_CONTROL : LOCAL_ACTIONS}
+        commands={controls.slashMenu ? commands : EMPTY_COMMANDS}
+        localActions={controls.slashMenu ? (remoteControlShown ? WITH_REMOTE_CONTROL : LOCAL_ACTIONS) : EMPTY_ACTIONS}
         onAction={onAction}
         onOpen={onOpen}
         menuTrailing={menuTrailing}
@@ -974,8 +994,8 @@ export const ChatView = memo(function ChatView({
         footerEnd={footerEnd}
         onShiftTab={onShiftTab}
       />
-      {contextOpen && <ContextDialog paneId={paneId} onClose={closeContext} />}
-      {mcpOpen && <McpDialog control={mcpControl} onClose={closeMcp} />}
+      {controls.contextView && contextOpen && <ContextDialog paneId={paneId} onClose={closeContext} />}
+      {controls.contextView && mcpOpen && <McpDialog control={mcpControl} onClose={closeMcp} />}
     </div>
   )
 })

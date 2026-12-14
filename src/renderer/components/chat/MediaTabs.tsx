@@ -101,6 +101,8 @@ interface TabsProps extends SessionMedia {
   processesPane?: string
   /** Running background processes, shown on the Processes tab. */
   processesRunning?: number
+  /** Hides the Claude-only Agents tab (e.g. for Google sessions). */
+  hideAgents?: boolean
   /** Shows the transcript alone, without the tab strip. */
   transcriptOnly?: boolean
   children: ReactNode
@@ -117,11 +119,11 @@ function popOut(): void {
  * The Chat, Agents, Media, Processes and Test tabs over a transcript. The transcript stays mounted and laid out under the other
  * tabs, only invisible, so its scroll position and scroll-follow carry on.
  */
-function ChatTabs({ chatKey, media, revision, items, cwd, agentHost, processesPane, processesRunning = 0, transcriptOnly = false, children }: TabsProps) {
+function ChatTabs({ chatKey, media, revision, items, cwd, agentHost, processesPane, processesRunning = 0, hideAgents = false, transcriptOnly = false, children }: TabsProps) {
   const chosen = useChatMediaStore((s) => s.tab[chatKey])
   const setTab = useChatMediaStore((s) => s.setTab)
   const agents = useChatAgents(items, agentHost, cwd)
-  const agentCount = useMemo(() => flatAgents(agents).length, [agents])
+  const agentCount = useMemo(() => (hideAgents ? 0 : flatAgents(agents).length), [agents, hideAgents])
   const agentsWorking = useMemo(() => agentTabCount(agents), [agents])
   const tab = transcriptOnly ? 'chat' : shownTab(chosen, media.length, agentCount, processesPane !== undefined)
   const testFlow = useSessionTestFlow(items, cwd)
@@ -185,12 +187,26 @@ function ChatTabs({ chatKey, media, revision, items, cwd, agentHost, processesPa
 }
 
 /** A hosted chat's transcript under its Chat, Agents, Media, Processes and Test tabs. */
-export function HostedMediaTabs({ paneId, cwd, agents, transcriptOnly, children }: { paneId: string; cwd: string; agents: AgentHost; transcriptOnly?: boolean; children: ReactNode }) {
+export function HostedMediaTabs({
+  paneId,
+  cwd,
+  agents,
+  hideAgents,
+  transcriptOnly,
+  children
+}: {
+  paneId: string
+  cwd: string
+  agents: AgentHost
+  hideAgents?: boolean
+  transcriptOnly?: boolean
+  children: ReactNode
+}) {
   const session = useHostedMedia(paneId, cwd)
   const processes = usePaneProcesses(paneId)
   const running = useMemo(() => runningCount(processes), [processes])
   return (
-    <ChatTabs chatKey={paneId} {...session} cwd={cwd} agentHost={agents} processesPane={paneId} processesRunning={running} transcriptOnly={transcriptOnly}>
+    <ChatTabs chatKey={paneId} {...session} cwd={cwd} agentHost={agents} processesPane={paneId} processesRunning={running} hideAgents={hideAgents} transcriptOnly={transcriptOnly}>
       {children}
     </ChatTabs>
   )

@@ -451,4 +451,53 @@ process.stdin.resume()
       unsub()
     }
   })
+
+  it('applies model, thinking level, and permission mode at start and mid-session, refuses bypass, and rejects unsupported controls', async () => {
+    const logFile = join(dir, 'agy-ctrl.log')
+    process.env.FAKE_AGY_LOG = logFile
+
+    expect(
+      claudeManager.start({
+        paneId: 'g-ctrl',
+        cwd: dir,
+        provider: 'google',
+        model: 'gemini-4-carbon',
+        effort: 'medium',
+        permissionMode: 'acceptEdits'
+      })
+    ).toEqual({ ok: true })
+
+    await expect.poll(() => claudeManager.initOf('g-ctrl'), { timeout: 5000 }).not.toBeNull()
+    const init = claudeManager.initOf('g-ctrl')!
+    expect(init.models.map((m) => m.value)).toContain('gemini-4-neon')
+    expect(init.models.map((m) => m.value)).toContain('claude-opus-5-5')
+
+    const initialSettings = await claudeManager.control('g-ctrl', 'get_settings')
+    expect(initialSettings).toEqual({
+      ok: true,
+      response: { applied: { model: 'gemini-4-carbon', effort: 'medium' } }
+    })
+
+    const switched = await claudeManager.control('g-ctrl', 'apply_flag_settings', {
+      settings: { model: 'claude-opus-5-5', effortLevel: 'low' }
+    })
+    expect(switched).toEqual({
+      ok: true,
+      response: { applied: { model: 'claude-opus-5-5', effort: 'low' } }
+    })
+
+    const modePlan = await claudeManager.control('g-ctrl', 'set_permission_mode', { mode: 'plan' })
+    expect(modePlan).toEqual({ ok: true, response: { mode: 'plan' } })
+
+    const modeAuto = await claudeManager.control('g-ctrl', 'set_permission_mode', { mode: 'auto' })
+    expect(modeAuto).toEqual({ ok: true, response: { mode: 'auto' } })
+
+    const bypass = await claudeManager.control('g-ctrl', 'set_permission_mode', { mode: 'bypassPermissions' })
+    expect(bypass.ok).toBe(false)
+    if (!bypass.ok) expect(bypass.error).toMatch(/bypass|not supported/i)
+
+    const unsupported = await claudeManager.control('g-ctrl', 'remote_control', { enabled: true })
+    expect(unsupported.ok).toBe(false)
+    if (!unsupported.ok) expect(unsupported.error).toMatch(/not supported/i)
+  })
 })

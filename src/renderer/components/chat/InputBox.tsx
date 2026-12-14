@@ -616,7 +616,8 @@ export const InputBox = memo(function InputBox({
               {footerStart}
               {/* Zero basis: the hints give way before the model pill does. */}
               <span className="input-footer-wide min-w-0 flex-1 truncate text-[10px] text-faint">
-                {ctrlEnterSends ? 'ctrl+enter to send · enter newline' : 'enter to send · shift+enter newline'} · / commands · @ files · paste files
+                {ctrlEnterSends ? 'ctrl+enter to send · enter newline' : 'enter to send · shift+enter newline'}
+                {hasMenu ? ' · / commands' : ''} · @ files · paste files
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">

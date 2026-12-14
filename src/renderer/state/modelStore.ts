@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { DEFAULT_PROFILE_ID, type CliModel, type ModelDefaults, type ModelDefaultsPatch } from '../../shared/types'
+import { DEFAULT_PROFILE_ID, GOOGLE_USAGE_PROFILE_ID, type CliModel, type ModelDefaults, type ModelDefaultsPatch } from '../../shared/types'
 import { resolvedDefault } from './modelPicker'
 import { NO_PICKS, recordPick, startingChoice, type LastPicks, type PickChange, type Picked } from './lastPick'
 
@@ -16,8 +16,10 @@ const NO_DEFAULTS: ModelDefaults = { effortByModel: {} }
 interface ModelState {
   /** Each profile's own settings.json defaults, as its CLI reads them. */
   settingsByProfile: Record<string, ModelDefaults>
-  /** The model list of the last `initialize` of any session, for panes that have not spawned. */
+  /** The model list of the last `initialize` of any Claude session, for panes that have not spawned. */
   cachedModels: CliModel[]
+  /** The model list of the last `session/new` of any Google session, separate from Claude's models. */
+  googleModels: CliModel[]
   /** The model id Default last resolved to, per profile, for chats whose CLI has not replied yet. */
   defaultByProfile: Record<string, string>
   /** Each profile's last `initialize` model list. */
@@ -49,6 +51,7 @@ export const useModelStore = create<ModelState>()(
     (set, get) => ({
       settingsByProfile: {},
       cachedModels: [],
+      googleModels: [],
       defaultByProfile: {},
       modelsByProfile: {},
       picks: NO_PICKS,
@@ -59,6 +62,11 @@ export const useModelStore = create<ModelState>()(
         set({ initialized: true })
         void get().loadDefaults(DEFAULT_PROFILE_ID)
         window.api.claude.onInit(({ paneId, profileId, init }) => {
+          if (profileId === GOOGLE_USAGE_PROFILE_ID) {
+            if (init.models.length > 0) set({ googleModels: init.models })
+            void get().refreshApplied(paneId)
+            return
+          }
           if (init.models.length > 0) {
             set((s) => ({ cachedModels: init.models, modelsByProfile: { ...s.modelsByProfile, [profileId]: init.models } }))
           }
@@ -103,7 +111,7 @@ export const useModelStore = create<ModelState>()(
     {
       name: 'command-center.models',
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ cachedModels: s.cachedModels, defaultByProfile: s.defaultByProfile, modelsByProfile: s.modelsByProfile, picks: s.picks })
+      partialize: (s) => ({ cachedModels: s.cachedModels, googleModels: s.googleModels, defaultByProfile: s.defaultByProfile, modelsByProfile: s.modelsByProfile, picks: s.picks })
     }
   )
 )

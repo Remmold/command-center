@@ -19,10 +19,36 @@ interface AcpModelEntry {
 
 const KNOWN_EFFORT_SUFFIXES = new Set(['low', 'medium', 'high', 'xhigh'])
 
+const ACP_MODE_BY_CLAUDE: Readonly<Record<string, string>> = {
+  default: 'default',
+  acceptEdits: 'accept-edits',
+  'accept-edits': 'accept-edits',
+  auto: 'auto',
+  plan: 'plan'
+}
+
+const CLAUDE_MODE_BY_ACP: Readonly<Record<string, string>> = {
+  default: 'default',
+  'accept-edits': 'acceptEdits',
+  auto: 'auto',
+  plan: 'plan'
+}
+
+/** Maps a Command Center permission mode to ACP's modeId; null when unsupported (e.g. bypassPermissions). */
+export function toAcpMode(mode: string): string | null {
+  return ACP_MODE_BY_CLAUDE[mode] ?? null
+}
+
+export function fromAcpMode(acpMode: string): string {
+  return CLAUDE_MODE_BY_ACP[acpMode] ?? 'default'
+}
+
 /** Converts an ACP `session/new` (or `session/resume`) result into Command Center's SessionInit. */
 export function parseAcpInit(result: Record<string, unknown>): {
   sessionId: string
   modelId: string
+  modelValue: string
+  thoughtLevel: string | undefined
   permissionMode: string
   init: SessionInit
 } {
@@ -31,9 +57,13 @@ export function parseAcpInit(result: Record<string, unknown>): {
   const availableModels = Array.isArray(modelsObj?.availableModels) ? modelsObj.availableModels : []
   const modelId = typeof modelsObj?.currentModelId === 'string' ? modelsObj.currentModelId : ''
   const modesObj = result.modes as { currentModeId?: string } | undefined
-  const permissionMode = typeof modesObj?.currentModeId === 'string' ? modesObj.currentModeId : 'default'
+  const acpMode = typeof modesObj?.currentModeId === 'string' ? modesObj.currentModeId : 'default'
+  const permissionMode = fromAcpMode(acpMode)
   const configOptions = Array.isArray(result.configOptions) ? (result.configOptions as AcpConfigOption[]) : []
   const modelConfig = configOptions.find((c) => c.id === 'model')
+  const thoughtConfig = configOptions.find((c) => c.id === 'thought_level')
+  const modelValue = typeof modelConfig?.currentValue === 'string' ? modelConfig.currentValue : modelId
+  const thoughtLevel = typeof thoughtConfig?.currentValue === 'string' ? thoughtConfig.currentValue : undefined
 
   const models: CliModel[] = (modelConfig?.options ?? []).map((opt) => {
     const levels = availableModels
@@ -55,6 +85,8 @@ export function parseAcpInit(result: Record<string, unknown>): {
   return {
     sessionId,
     modelId,
+    modelValue,
+    thoughtLevel,
     permissionMode,
     init: {
       models,
