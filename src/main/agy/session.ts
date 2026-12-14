@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import type { ClaudeStartOptions, SessionInit, UserContentBlock } from '../../shared/types'
-import type { ControlPayload, IncomingHandler } from '../claude/controlChannel'
+import { isRecord, type ControlPayload, type IncomingHandler } from '../claude/controlChannel'
 import type { EventCallback, ExitCallback, InitCallback } from '../claude/session'
 import { AcpClient, type JsonRpcParams } from './acpClient'
 import { locateAgy } from './locator'
+import { extractToolResult, mapAcpTool } from './tools'
 import { AcpTurnTranslator, formatAgyError, parseAcpInit } from './translate'
 
 export interface GoogleSessionOptions extends ClaudeStartOptions {
@@ -22,6 +24,10 @@ export class GoogleSession {
   private currentModel = ''
   private sessionTitle: string | null = null
   private translator: AcpTurnTranslator | null = null
+  private seenToolCalls = new Set<string>()
+  private settledToolCalls = new Set<string>()
+  private incomingHandler: IncomingHandler | null = null
+  private pendingPerms = new Map<string, AbortController>()
   private turnActive = false
   private promptQueue: Promise<void>
   private readonly handshake: Promise<boolean>
@@ -36,7 +42,9 @@ export class GoogleSession {
       launch,
       cwd: options.cwd,
       onNotification: (method, params) => this.handleNotification(method, params),
+      onRequest: (id, method, params) => void this.handleServerRequest(id, method, params),
       onExit: (code) => {
+        this.abortPendingPermissions()
         console.log('[agy] exit', { paneId: this.paneId, code })
         options.onExit(this.paneId, code)
       },
@@ -111,6 +119,99 @@ export class GoogleSession {
       if (content?.type === 'text' && typeof content.text === 'string') {
         this.translator.pushText(content.text)
       }
+      return
+    }
+    if (kind === 'tool_call') {
+      const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : ''
+      if (!toolCallId || this.seenToolCalls.has(toolCallId)) return
+      this.seenToolCalls.add(toolCallId)
+      const mapped = mapAcpTool(update)
+      this.translator.pushToolCall(toolCallId, mapped.name, mapped.input)
+      return
+    }
+    if (kind === 'tool_call_update') {
+      const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : ''
+      if (!toolCallId) return
+      if (!this.seenToolCalls.has(toolCallId)) {
+        this.seenToolCalls.add(toolCallId)
+        const mapped = mapAcpTool(update)
+        this.translator.pushToolCall(toolCallId, mapped.name, mapped.input)
+      }
+      const status = update.status
+      if ((status === 'completed' || status === 'failed') && !this.settledToolCalls.has(toolCallId)) {
+        this.settledToolCalls.add(toolCallId)
+        const result = extractToolResult(update)
+        this.translator.pushToolResult(toolCallId, result.content, result.isError)
+      }
+    }
+  }
+
+  private abortPendingPermissions(): void {
+    for (const controller of this.pendingPerms.values()) controller.abort()
+    this.pendingPerms.clear()
+  }
+
+  private pickOption(
+    options: readonly Record<string, unknown>[],
+    preferredKind: 'allow_once' | 'reject_once',
+    fallbackPrefix: 'allow' | 'reject'
+  ): string | null {
+    const exact = options.find((o) => o.kind === preferredKind && typeof o.optionId === 'string')
+    if (exact && typeof exact.optionId === 'string') return exact.optionId
+    const fallback = options.find(
+      (o) => typeof o.kind === 'string' && o.kind.startsWith(fallbackPrefix) && typeof o.optionId === 'string'
+    )
+    return fallback && typeof fallback.optionId === 'string' ? fallback.optionId : null
+  }
+
+  private async handleServerRequest(id: string | number, method: string, params: JsonRpcParams): Promise<void> {
+    if (method !== 'session/request_permission') {
+      this.client.replyError(id, -32601, `Method not supported: ${method}`)
+      return
+    }
+    const rawOptions = Array.isArray(params.options) ? params.options.filter(isRecord) : []
+    const rejectId = this.pickOption(rawOptions, 'reject_once', 'reject')
+    const replyReject = (): void => {
+      if (rejectId) this.client.reply(id, { outcome: { outcome: 'selected', optionId: rejectId } })
+      else this.client.reply(id, { outcome: { outcome: 'cancelled' } })
+    }
+
+    // Never auto-allow: without an approval handler, reject safely.
+    if (!this.incomingHandler) {
+      replyReject()
+      return
+    }
+
+    const toolCall = isRecord(params.toolCall) ? params.toolCall : {}
+    const mapped = mapAcpTool(toolCall)
+    const requestId = randomUUID()
+    const controller = new AbortController()
+    this.pendingPerms.set(requestId, controller)
+    try {
+      const reply = await this.incomingHandler(
+        {
+          subtype: 'can_use_tool',
+          tool_name: mapped.name,
+          input: mapped.input,
+          ...(mapped.description ? { description: mapped.description } : {}),
+          tool_use_id: typeof toolCall.toolCallId === 'string' ? toolCall.toolCallId : requestId,
+          permission_suggestions: []
+        },
+        { requestId, signal: controller.signal }
+      )
+      if (controller.signal.aborted || !this.client.isAlive()) return
+      if (reply.behavior === 'allow') {
+        const allowId = this.pickOption(rawOptions, 'allow_once', 'allow')
+        if (allowId) {
+          this.client.reply(id, { outcome: { outcome: 'selected', optionId: allowId } })
+          return
+        }
+      }
+      replyReject()
+    } catch {
+      if (!controller.signal.aborted && this.client.isAlive()) replyReject()
+    } finally {
+      this.pendingPerms.delete(requestId)
     }
   }
 
@@ -129,6 +230,8 @@ export class GoogleSession {
         this.onEvent(this.paneId, ev)
       )
       this.translator = translator
+      this.seenToolCalls.clear()
+      this.settledToolCalls.clear()
       this.turnActive = true
       try {
         const res = await this.client.request('session/prompt', {
@@ -162,16 +265,17 @@ export class GoogleSession {
     throw new Error(`Not supported in Google sessions: ${subtype}`)
   }
 
-  setIncomingHandler(_handler: IncomingHandler | null): void {
-    // Wired to session/request_permission in ticket 03.
+  setIncomingHandler(handler: IncomingHandler | null): void {
+    this.incomingHandler = handler
   }
 
   initInfo(): SessionInit | null {
     return this.init
   }
 
-  /** Cancels the current turn via `session/cancel`; the process stays alive for the next prompt. */
+  /** Cancels the current turn via `session/cancel`; any open approval is settled and removed from the inbox. */
   interrupt(): void {
+    this.abortPendingPermissions()
     if (!this.client.isAlive() || !this.sessionId || !this.turnActive) return
     this.client.notify('session/cancel', { sessionId: this.sessionId })
   }

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ApprovalBroker } from '../claude/approvals'
 import { claudeManager } from '../claude/manager'
 import { SessionStatusTracker } from '../sessions/tracker'
 
@@ -20,11 +21,13 @@ describe('Google session through ClaudeManager', () => {
     process.env.CC_AGY_BIN = FAKE_AGY
     process.env.CC_CLAUDE_BIN = FAKE_CLAUDE
     delete process.env.FAKE_AGY_SCRIPT
+    delete process.env.FAKE_AGY_LOG
     delete process.env.FAKE_AGY_SIGNED_OUT
     delete process.env.FAKE_CLAUDE_SCRIPT
   })
 
   afterEach(async () => {
+    claudeManager.setIncomingHandlerFactory(null)
     await claudeManager.stopAll()
     process.env = { ...savedEnv }
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
@@ -266,6 +269,186 @@ process.stdin.resume()
           execFileSync('taskkill', ['/PID', String(childPid), '/T', '/F'], { stdio: 'ignore' })
         } catch {}
       }
+    }
+  })
+
+  it('routes command permission requests through ApprovalBroker, sets Needs approval, and emits Bash output and Write diffs', async () => {
+    const logFile = join(dir, 'agy.log')
+    process.env.FAKE_AGY_LOG = logFile
+    writeScript({
+      turns: [
+        {
+          match: 'run',
+          events: [
+            {
+              type: 'tool_call',
+              name: 'run_command',
+              args: { CommandLine: 'echo hi', WaitMsBeforeAsync: 5000, toolSummary: 'Echo hi' },
+              title: 'echo hi',
+              output: 'Command exited with code 0.\n\nCommand output:\nhi\r\n',
+              exitCode: 0
+            },
+            {
+              type: 'tool_call',
+              name: 'write_file',
+              args: { Path: '{cwd}{sep}hello.txt', Content: 'hi', Overwrite: true },
+              diff: { path: '{cwd}{sep}hello.txt', oldText: 'old\n', newText: 'hi\n' }
+            },
+            { type: 'text', text: 'Done!' }
+          ]
+        }
+      ]
+    })
+
+    const broker = new ApprovalBroker()
+    const tracker = new SessionStatusTracker()
+    const events: AnyEvent[] = []
+    const statuses: string[] = []
+    claudeManager.setIncomingHandlerFactory((paneId) => broker.handlerFor(paneId))
+    const unsubs = [
+      claudeManager.onSpawn((paneId, cwd) => tracker.spawned(paneId, cwd)),
+      claudeManager.onSend((paneId) => tracker.apply(paneId, { kind: 'user-message' })),
+      claudeManager.onEvent((paneId, ev) => {
+        if (paneId === 'g-allow') events.push(ev as AnyEvent)
+        tracker.apply(paneId, { kind: 'claude-event', event: ev })
+      }),
+      claudeManager.onExit((paneId) => tracker.apply(paneId, { kind: 'exit' })),
+      broker.onRaised((req) => tracker.apply(req.paneId, { kind: 'permission-raised', requestId: req.requestId })),
+      broker.onSettled((s) => tracker.apply(s.paneId, { kind: 'permission-resolved', requestId: s.requestId })),
+      tracker.onChange((entry) => {
+        if (entry.paneId === 'g-allow') statuses.push(entry.status)
+      })
+    ]
+
+    try {
+      expect(claudeManager.start({ paneId: 'g-allow', cwd: dir, provider: 'google' })).toEqual({ ok: true })
+      claudeManager.send('g-allow', [{ type: 'text', text: 'run' }], 'u1')
+
+      await expect.poll(() => broker.list().length, { timeout: 5000 }).toBe(1)
+      const [req] = broker.list()
+      expect(req.toolName).toBe('Bash')
+      expect(req.input).toEqual({ command: 'echo hi', description: 'Echo hi' })
+      expect(statuses).toContain('needs-approval')
+
+      broker.respond(req.requestId, { behavior: 'allow', updatedInput: req.input, updatedPermissions: [] })
+      await expect.poll(() => events.some((e) => e.type === 'result'), { timeout: 5000 }).toBe(true)
+
+      const toolUses = events
+        .filter((e) => e.type === 'assistant')
+        .flatMap((e) => e.message.content)
+        .filter((b: AnyEvent) => b.type === 'tool_use')
+      expect(toolUses.map((b: AnyEvent) => b.name)).toEqual(['Bash', 'Write'])
+
+      const toolResults = events
+        .filter((e) => e.type === 'user')
+        .flatMap((e) => e.message.content)
+        .filter((b: AnyEvent) => b.type === 'tool_result')
+      expect(toolResults[0].content).toContain('hi')
+      expect(toolResults[1].content).toContain('-old')
+      expect(toolResults[1].content).toContain('+hi')
+      expect(statuses).toEqual(['idle', 'running', 'needs-approval', 'running', 'your-turn'])
+    } finally {
+      for (const u of unsubs) u()
+    }
+  })
+
+  it('answers a denied command with reject_once and never auto-allows when no handler is installed', async () => {
+    const logFile = join(dir, 'agy-deny.log')
+    process.env.FAKE_AGY_LOG = logFile
+    writeScript({
+      turns: [
+        {
+          match: 'nope',
+          repeat: true,
+          events: [
+            {
+              type: 'tool_call',
+              name: 'run_command',
+              args: { CommandLine: 'echo nope' },
+              title: 'echo nope',
+              onDeny: [{ type: 'text', text: 'Okay, skipped.' }]
+            }
+          ]
+        }
+      ]
+    })
+
+    const broker = new ApprovalBroker()
+    const events: AnyEvent[] = []
+    claudeManager.setIncomingHandlerFactory((paneId) => broker.handlerFor(paneId))
+    const unsub = claudeManager.onEvent((paneId, ev) => {
+      if (paneId === 'g-deny' || paneId === 'g-no-handler') events.push({ paneId, ...(ev as AnyEvent) })
+    })
+
+    try {
+      expect(claudeManager.start({ paneId: 'g-deny', cwd: dir, provider: 'google' })).toEqual({ ok: true })
+      claudeManager.send('g-deny', [{ type: 'text', text: 'nope' }], 'u1')
+
+      await expect.poll(() => broker.list().length, { timeout: 5000 }).toBe(1)
+      broker.respond(broker.list()[0].requestId, { behavior: 'deny', message: 'no', interrupt: false })
+
+      await expect
+        .poll(() => events.some((e) => e.paneId === 'g-deny' && e.type === 'result'), { timeout: 5000 })
+        .toBe(true)
+
+      const logged = readFileSync(logFile, 'utf-8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+      const permReply = logged.find((e) => e.kind === 'received' && e.line?.result?.outcome?.outcome === 'selected')
+      expect(permReply?.line.result.outcome.optionId).toBe('deny')
+
+      // Without any incoming handler, nothing is auto-allowed: the session rejects it safely.
+      claudeManager.setIncomingHandlerFactory(null)
+      expect(claudeManager.start({ paneId: 'g-no-handler', cwd: dir, provider: 'google' })).toEqual({ ok: true })
+      claudeManager.send('g-no-handler', [{ type: 'text', text: 'nope' }], 'u2')
+      await expect
+        .poll(() => events.some((e) => e.paneId === 'g-no-handler' && e.type === 'result'), { timeout: 5000 })
+        .toBe(true)
+      const noHandlerToolResult = events
+        .filter((e) => e.paneId === 'g-no-handler' && e.type === 'user')
+        .flatMap((e) => e.message.content)
+        .find((b: AnyEvent) => b.type === 'tool_result')
+      expect(noHandlerToolResult?.is_error).toBe(true)
+    } finally {
+      unsub()
+    }
+  })
+
+  it('cancels an open approval and removes it from the inbox on Stop (interrupt)', async () => {
+    writeScript({
+      turns: [
+        {
+          match: 'wait-perm',
+          events: [
+            {
+              type: 'tool_call',
+              name: 'run_command',
+              args: { CommandLine: 'echo wait' },
+              title: 'echo wait'
+            }
+          ]
+        }
+      ]
+    })
+
+    const broker = new ApprovalBroker()
+    const events: AnyEvent[] = []
+    claudeManager.setIncomingHandlerFactory((paneId) => broker.handlerFor(paneId))
+    const unsub = claudeManager.onEvent((paneId, ev) => {
+      if (paneId === 'g-cancel-perm') events.push(ev as AnyEvent)
+    })
+    try {
+      expect(claudeManager.start({ paneId: 'g-cancel-perm', cwd: dir, provider: 'google' })).toEqual({ ok: true })
+      claudeManager.send('g-cancel-perm', [{ type: 'text', text: 'wait-perm' }], 'u1')
+
+      await expect.poll(() => broker.list().length, { timeout: 5000 }).toBe(1)
+      claudeManager.interrupt('g-cancel-perm')
+
+      await expect.poll(() => broker.list().length, { timeout: 5000 }).toBe(0)
+      await expect.poll(() => events.some((e) => e.type === 'result'), { timeout: 5000 }).toBe(true)
+    } finally {
+      unsub()
     }
   })
 })

@@ -1,0 +1,3 @@
+- Done: Added `src/main/agy/tools.ts` (maps `run_command`/`write_file`/`edit_file`/`read_file` to `Bash`/`Write`/`Edit`/`Read`, preserves unknown tools, formats unified diffs), wired `tool_call`/`tool_call_update` and `session/request_permission` through `ApprovalBroker` in `GoogleSession` (never auto-allowing, cancelling open approvals on Stop/exit), and added `e2e/google.spec.ts` (19 of 20).
+- For next tickets: `e2e/google.spec.ts` runs against `tools/fake-agy/scripts/approval.json` with `FAKE_AGY_SIGNED_OUT: '0'` in ~2.8s.
+- Open problems: None (full 19-scenario `pnpm e2e` will run at the end of this batch).

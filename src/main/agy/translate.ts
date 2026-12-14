@@ -218,6 +218,33 @@ export class AcpTurnTranslator {
     })
   }
 
+  pushToolCall(toolCallId: string, name: string, input: Record<string, unknown>): void {
+    this.flushMessage()
+    const id = `agy_${randomUUID()}`
+    this.emit({
+      type: 'assistant',
+      session_id: this.sessionId,
+      uuid: randomUUID(),
+      message: {
+        id,
+        role: 'assistant',
+        model: this.model,
+        content: [{ type: 'tool_use', id: toolCallId, name, input }]
+      }
+    })
+  }
+
+  pushToolResult(toolCallId: string, content: string, isError: boolean): void {
+    this.emit({
+      type: 'user',
+      session_id: this.sessionId,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: toolCallId, content, is_error: isError }]
+      }
+    })
+  }
+
   finishTurn(stopReason: string, durationMs: number): void {
     this.flushMessage()
     if (stopReason === 'cancelled') {
