@@ -1,0 +1,21 @@
+{
+  "turns": [
+    {
+      "match": "",
+      "repeat": true,
+      "events": [
+        { "type": "thought", "text": "Running the requested command." },
+        {
+          "type": "tool_call",
+          "name": "run_command",
+          "args": { "CommandLine": "echo hi", "WaitMsBeforeAsync": 5000, "toolSummary": "Echo hi" },
+          "title": "echo hi",
+          "output": "Command exited with code 0.\n\nCommand output:\nhi\r\n",
+          "exitCode": 0,
+          "onDeny": [{ "type": "text", "text": "Understood, I won't run the command." }]
+        },
+        { "type": "text", "text": "Ran echo hi." }
+      ]
+    }
+  ]
+}

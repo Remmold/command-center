@@ -1,0 +1,20 @@
+{
+  "turns": [
+    {
+      "match": "^think",
+      "flags": "i",
+      "repeat": true,
+      "events": [
+        { "type": "thought", "text": "Checking the question carefully." },
+        { "type": "text", "text": "Hello! This is a scripted reply with thinking from the fake agy." }
+      ]
+    },
+    {
+      "match": "",
+      "repeat": true,
+      "events": [
+        { "type": "text", "text": "Hello! This is a scripted reply from the fake agy." }
+      ]
+    }
+  ]
+}
