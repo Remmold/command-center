@@ -1,4 +1,4 @@
-import type { LocalSessionInfo, Workspace } from '../../shared/types'
+import type { LocalSessionInfo, SessionProvider, Workspace } from '../../shared/types'
 import { matchesSearch } from './pastSessions'
 import type { TakeOverTarget } from './takeOverStore'
 
@@ -41,13 +41,13 @@ export function sessionRows({ sessions, query, showAll }: { sessions: readonly L
 
 export type PickerRow =
   | { kind: 'project'; workspaceId: string }
-  | { kind: 'new-chat' }
+  | { kind: 'new-chat'; provider?: SessionProvider }
   | { kind: 'session'; session: LocalSessionInfo }
   | { kind: 'show-all' }
 
 export type PickAction =
   | { kind: 'open-project'; workspaceId: string }
-  | { kind: 'new-chat'; workspaceId: string }
+  | { kind: 'new-chat'; workspaceId: string; provider?: SessionProvider }
   /** The session's own row, to resume it should its tab be gone. */
   | { kind: 'switch'; paneId: string; workspaceId: string; session: LocalSessionInfo }
   | { kind: 'resume'; workspaceId: string; session: LocalSessionInfo }
@@ -61,7 +61,9 @@ export function enterAction(step: PickerStep, row: PickerRow, where: SessionWher
   if (row.kind === 'project') return { kind: 'open-project', workspaceId: row.workspaceId }
   if (row.kind === 'show-all') return { kind: 'show-all' }
   if (step.kind !== 'sessions') throw new Error(`${row.kind} row outside the sessions step`)
-  if (row.kind === 'new-chat') return { kind: 'new-chat', workspaceId: step.workspaceId }
+  if (row.kind === 'new-chat') {
+    return row.provider ? { kind: 'new-chat', workspaceId: step.workspaceId, provider: row.provider } : { kind: 'new-chat', workspaceId: step.workspaceId }
+  }
   const { session } = row
   const { paneId, vsCodeWorkspaceId } = where(session.sessionId)
   if (paneId) return { kind: 'switch', paneId, workspaceId: step.workspaceId, session }

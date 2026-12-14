@@ -1,0 +1,265 @@
+import { randomUUID } from 'node:crypto'
+import type { CliModel, ContentBlock, SessionInit } from '../../shared/types'
+
+interface AcpOption {
+  value: string
+  name: string
+}
+
+interface AcpConfigOption {
+  id: string
+  currentValue?: string
+  options?: AcpOption[]
+}
+
+interface AcpModelEntry {
+  modelId: string
+  name: string
+}
+
+const KNOWN_EFFORT_SUFFIXES = new Set(['low', 'medium', 'high', 'xhigh'])
+
+/** Converts an ACP `session/new` (or `session/resume`) result into Command Center's SessionInit. */
+export function parseAcpInit(result: Record<string, unknown>): {
+  sessionId: string
+  modelId: string
+  permissionMode: string
+  init: SessionInit
+} {
+  const sessionId = typeof result.sessionId === 'string' ? result.sessionId : ''
+  const modelsObj = result.models as { availableModels?: AcpModelEntry[]; currentModelId?: string } | undefined
+  const availableModels = Array.isArray(modelsObj?.availableModels) ? modelsObj.availableModels : []
+  const modelId = typeof modelsObj?.currentModelId === 'string' ? modelsObj.currentModelId : ''
+  const modesObj = result.modes as { currentModeId?: string } | undefined
+  const permissionMode = typeof modesObj?.currentModeId === 'string' ? modesObj.currentModeId : 'default'
+  const configOptions = Array.isArray(result.configOptions) ? (result.configOptions as AcpConfigOption[]) : []
+  const modelConfig = configOptions.find((c) => c.id === 'model')
+
+  const models: CliModel[] = (modelConfig?.options ?? []).map((opt) => {
+    const levels = availableModels
+      .filter((m) => m.modelId.startsWith(`${opt.value}-`))
+      .map((m) => m.modelId.slice(opt.value.length + 1))
+      .filter((lvl) => KNOWN_EFFORT_SUFFIXES.has(lvl))
+    const defaultLevel = levels.includes('high') ? 'high' : levels[0]
+    return {
+      value: opt.value,
+      resolvedModel: defaultLevel ? `${opt.value}-${defaultLevel}` : opt.value,
+      displayName: opt.name,
+      description: '',
+      supportsEffort: levels.length > 0,
+      supportedEffortLevels: levels,
+      supportsAutoMode: true
+    }
+  })
+
+  return {
+    sessionId,
+    modelId,
+    permissionMode,
+    init: {
+      models,
+      account: null,
+      commands: [],
+      permissionMode,
+      remoteControl: { available: false, autoStart: false }
+    }
+  }
+}
+
+/** Turns raw ACP/CLI error strings into plain user-facing wording. */
+export function formatAgyError(raw: unknown): string {
+  const msg = raw instanceof Error ? raw.message : String(raw ?? 'Google session failed')
+  if (/not signed in|unauthenticated|auth.*required|login/i.test(msg)) {
+    return 'Google CLI (agy) is not signed in. Sign in with `agy login` (or from Settings → Accounts) and try again.'
+  }
+  if (/resource_exhausted|quota|rate.?limit|429/i.test(msg)) {
+    return `Google quota limit reached (${msg}).`
+  }
+  return msg
+}
+
+export type EmitEvent = (event: unknown) => void
+
+/** Translates one ACP turn's updates into Claude stream-json events (ADR 0013). */
+export class AcpTurnTranslator {
+  private readonly sessionId: string
+  private readonly model: string
+  private readonly emit: EmitEvent
+  private msgId: string | null = null
+  private blocks: ContentBlock[] = []
+  private openKind: 'thinking' | 'text' | null = null
+  private openIndex = -1
+  private lastText = ''
+
+  constructor(sessionId: string, model: string, emit: EmitEvent) {
+    this.sessionId = sessionId
+    this.model = model
+    this.emit = emit
+  }
+
+  private ensureMessage(): void {
+    if (this.msgId) return
+    this.msgId = `agy_${randomUUID()}`
+    this.blocks = []
+    this.openKind = null
+    this.openIndex = -1
+    this.emit({
+      type: 'stream_event',
+      session_id: this.sessionId,
+      event: {
+        type: 'message_start',
+        message: {
+          id: this.msgId,
+          type: 'message',
+          role: 'assistant',
+          model: this.model,
+          content: []
+        }
+      }
+    })
+  }
+
+  private closeBlock(): void {
+    if (this.openKind === null) return
+    this.emit({
+      type: 'stream_event',
+      session_id: this.sessionId,
+      event: { type: 'content_block_stop', index: this.openIndex }
+    })
+    this.openKind = null
+    this.openIndex = -1
+  }
+
+  pushThought(text: string): void {
+    if (!text) return
+    this.ensureMessage()
+    if (this.openKind !== 'thinking') {
+      this.closeBlock()
+      this.openKind = 'thinking'
+      this.openIndex = this.blocks.length
+      this.blocks.push({ type: 'thinking', thinking: '' })
+      this.emit({
+        type: 'stream_event',
+        session_id: this.sessionId,
+        event: {
+          type: 'content_block_start',
+          index: this.openIndex,
+          content_block: { type: 'thinking', thinking: '' }
+        }
+      })
+    }
+    const block = this.blocks[this.openIndex] as { type: 'thinking'; thinking: string }
+    block.thinking += text
+    this.emit({
+      type: 'stream_event',
+      session_id: this.sessionId,
+      event: {
+        type: 'content_block_delta',
+        index: this.openIndex,
+        delta: { type: 'thinking_delta', thinking: text }
+      }
+    })
+  }
+
+  pushText(text: string): void {
+    if (!text) return
+    this.ensureMessage()
+    if (this.openKind !== 'text') {
+      this.closeBlock()
+      this.openKind = 'text'
+      this.openIndex = this.blocks.length
+      this.blocks.push({ type: 'text', text: '' })
+      this.emit({
+        type: 'stream_event',
+        session_id: this.sessionId,
+        event: {
+          type: 'content_block_start',
+          index: this.openIndex,
+          content_block: { type: 'text', text: '' }
+        }
+      })
+    }
+    const block = this.blocks[this.openIndex] as { type: 'text'; text: string }
+    block.text += text
+    this.lastText = block.text
+    this.emit({
+      type: 'stream_event',
+      session_id: this.sessionId,
+      event: {
+        type: 'content_block_delta',
+        index: this.openIndex,
+        delta: { type: 'text_delta', text }
+      }
+    })
+  }
+
+  flushMessage(): void {
+    if (!this.msgId) return
+    this.closeBlock()
+    const id = this.msgId
+    const content = this.blocks
+    this.msgId = null
+    this.blocks = []
+    this.emit({
+      type: 'assistant',
+      session_id: this.sessionId,
+      uuid: randomUUID(),
+      message: {
+        id,
+        role: 'assistant',
+        model: this.model,
+        content
+      }
+    })
+    this.emit({
+      type: 'stream_event',
+      session_id: this.sessionId,
+      event: { type: 'message_stop' }
+    })
+  }
+
+  finishTurn(stopReason: string, durationMs: number): void {
+    this.flushMessage()
+    if (stopReason === 'cancelled') {
+      this.emit({
+        type: 'user',
+        session_id: this.sessionId,
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: '[Request interrupted by user]' }]
+        }
+      })
+      this.emit({
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        duration_ms: durationMs,
+        num_turns: 1,
+        session_id: this.sessionId
+      })
+      return
+    }
+    this.emit({
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      result: this.lastText,
+      duration_ms: durationMs,
+      num_turns: 1,
+      session_id: this.sessionId
+    })
+  }
+
+  failTurn(err: unknown, durationMs: number): void {
+    this.flushMessage()
+    this.emit({
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      result: formatAgyError(err),
+      duration_ms: durationMs,
+      num_turns: 1,
+      session_id: this.sessionId
+    })
+  }
+}

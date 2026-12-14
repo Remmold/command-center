@@ -20,12 +20,21 @@ import type { RecentCommit, WorkBoardView } from './workBoard'
 export type { AppView }
 export const DEFAULT_PROFILE_ID = 'default'
 
+export type SessionProvider = 'claude' | 'google'
+export const DEFAULT_PROVIDER: SessionProvider = 'claude'
+
+export function isSessionProvider(x: unknown): x is SessionProvider {
+  return x === 'claude' || x === 'google'
+}
+
 export interface Workspace {
   id: string
   name: string
   path: string
   createdAt: number
   profileId: string
+  /** Provider New session uses for this workspace; unset means Claude. */
+  defaultProvider?: SessionProvider
   /** Shared by every worktree of one git repo; a folder outside git is its own group. */
   repoGroupKey: string
   repoName: string
@@ -233,6 +242,8 @@ export const THINKING_BUDGET = 31999
 export interface ClaudeStartOptions {
   paneId: string
   cwd: string
+  /** Provider this session runs on; unset means Claude. */
+  provider?: SessionProvider
   model?: string
   effort?: string
   /** Extended thinking; on unless false. */
@@ -457,6 +468,7 @@ export interface RendererApi {
     addPath: (path: string) => Promise<AddWorkspaceResult>
     remove: (id: string) => Promise<void>
     setProfile: (id: string, profileId: string) => Promise<Workspace | null>
+    setProvider: (id: string, provider: SessionProvider) => Promise<Workspace | null>
     /** Saves this order; ids it leaves out keep their place after the ones it names. */
     reorder: (ids: string[]) => Promise<Workspace[]>
   }

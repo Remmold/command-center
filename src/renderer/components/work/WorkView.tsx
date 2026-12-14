@@ -159,6 +159,7 @@ function WorkMain({ registerFocus }: { registerFocus: (fn: () => void) => void }
                         <ChatView
                           paneId={c.id}
                           cwd={view.projectPath}
+                          provider={c.provider}
                           model={c.model}
                           effort={c.effort}
                           thinking={c.thinking}

@@ -87,8 +87,13 @@ describe('what Enter does', () => {
     expect(enterAction({ kind: 'projects' }, { kind: 'project', workspaceId: 'dc' }, nowhere)).toEqual({ kind: 'open-project', workspaceId: 'dc' })
   })
 
-  it('New chat starts a chat in the project', () => {
+  it('New chat starts a chat in the project, preserving an explicit provider pick', () => {
     expect(enterAction(dc, { kind: 'new-chat' }, nowhere)).toEqual({ kind: 'new-chat', workspaceId: 'dc' })
+    expect(enterAction(dc, { kind: 'new-chat', provider: 'google' }, nowhere)).toEqual({
+      kind: 'new-chat',
+      workspaceId: 'dc',
+      provider: 'google'
+    })
   })
 
   it('a session resumes, or switches to the tab already showing it', () => {

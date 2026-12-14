@@ -1,14 +1,14 @@
 import { promises as fs } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_PROFILE_ID, type Workspace } from '../../shared/types'
+import { DEFAULT_PROFILE_ID, isSessionProvider, type SessionProvider, type Workspace } from '../../shared/types'
 import { projectsFile } from '../util/paths'
 import { getCommonDir } from '../git/service'
 import { deriveRepoGroup } from './repoGroup'
 import { inOrder, toEnd } from './order'
 
 type SavedWorkspace = Pick<Workspace, 'id' | 'name' | 'path' | 'createdAt'> &
-  Partial<Pick<Workspace, 'profileId' | 'repoGroupKey'>>
+  Partial<Pick<Workspace, 'profileId' | 'defaultProvider' | 'repoGroupKey'>>
 
 function isSaved(x: unknown): x is SavedWorkspace {
   if (!x || typeof x !== 'object') return false
@@ -18,7 +18,8 @@ function isSaved(x: unknown): x is SavedWorkspace {
     typeof p.name === 'string' &&
     typeof p.path === 'string' &&
     typeof p.createdAt === 'number' &&
-    (p.profileId === undefined || typeof p.profileId === 'string')
+    (p.profileId === undefined || typeof p.profileId === 'string') &&
+    (p.defaultProvider === undefined || isSessionProvider(p.defaultProvider))
   )
 }
 
@@ -29,6 +30,7 @@ function toSaved(w: Workspace): SavedWorkspace {
     path: w.path,
     createdAt: w.createdAt,
     profileId: w.profileId,
+    ...(w.defaultProvider ? { defaultProvider: w.defaultProvider } : {}),
     repoGroupKey: w.repoGroupKey
   }
 }
@@ -57,6 +59,7 @@ async function toWorkspace(saved: SavedWorkspace): Promise<Workspace> {
     path: saved.path,
     createdAt: saved.createdAt,
     profileId: saved.profileId ?? DEFAULT_PROFILE_ID,
+    ...(saved.defaultProvider ? { defaultProvider: saved.defaultProvider } : {}),
     ...group
   }
 }
@@ -124,6 +127,17 @@ export function setProfile(id: string, profileId: string): Promise<Workspace | n
     const moved = target.profileId !== profileId
     target.profileId = profileId
     await writeAll(moved ? toEnd(saved, id) : saved)
+    return toWorkspace(target)
+  })
+}
+
+export function setProvider(id: string, provider: SessionProvider): Promise<Workspace | null> {
+  return serial(async () => {
+    const saved = await readAll()
+    const target = saved.find((p) => p.id === id)
+    if (!target) return null
+    target.defaultProvider = provider === 'claude' ? undefined : provider
+    await writeAll(saved)
     return toWorkspace(target)
   })
 }

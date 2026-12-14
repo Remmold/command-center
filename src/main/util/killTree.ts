@@ -1,8 +1,17 @@
 import { spawn } from 'node:child_process'
 
-/** A shell command's children outlive a plain kill on Windows, so the whole tree goes. */
-export function killTree(pid: number | undefined): void {
-  if (pid === undefined) return
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () => undefined)
-  else process.kill(pid)
+/** A stuck taskkill must not keep a CLI process from its stdin close and kill. */
+const KILL_TREE_LIMIT_MS = 2000
+
+export function killTree(pid: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, KILL_TREE_LIMIT_MS)
+    const done = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const taskkill = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    taskkill.on('exit', done)
+    taskkill.on('error', done)
+  })
 }

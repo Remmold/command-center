@@ -567,6 +567,11 @@ function SessionListRow({ row, place, active, guest, onRename, onNewGroup }: Ses
       {workspace.worktreeTag && <Badge>{workspace.worktreeTag}</Badge>}
       <ListRowText primary={row.title} />
       {guest && <GuestTag account={guest} />}
+      {row.kind === 'hosted' && row.provider === 'google' && (
+        <Badge tone="muted" tooltip="Runs on Google (agy)">
+          Google
+        </Badge>
+      )}
       {row.kind === 'hosted' && row.modelTag && <ListRowLabel tone="secondary" hideWhenNarrow>{row.modelTag}</ListRowLabel>}
       {row.kind === 'observed' && <VsCodeGlyph tooltip={VSCODE_TOOLTIP} />}
       {row.kind === 'hosted' && <ProcessesBadge paneId={row.paneId} />}

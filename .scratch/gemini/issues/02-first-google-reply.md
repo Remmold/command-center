@@ -1,6 +1,6 @@
 # 02: Set a workspace to Google and get a reply
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 
 The first thin path end to end. Where things are:
@@ -12,10 +12,10 @@ Build an ACP client and a Google session (new folder `src/main/agy/`) with the s
 
 ## Acceptance criteria
 
-- [ ] Workspace settings has a default provider (Claude / Google); unset means Claude and Claude sessions behave exactly as before.
-- [ ] New session uses the default; the other provider can be picked without changing it.
-- [ ] A session shows its provider and keeps it when the default changes.
-- [ ] A prompt streams a reply; status goes Running then Your turn.
-- [ ] Stop cancels the turn (`session/cancel`); the next prompt works.
-- [ ] agy missing or signed out: the chat says so in plain words. A test shows Claude sessions still start then.
-- [ ] Closing the session or quitting leaves no agy process (whole tree).
+- [x] Workspace settings has a default provider (Claude / Google); unset means Claude and Claude sessions behave exactly as before.
+- [x] New session uses the default; the other provider can be picked without changing it.
+- [x] A session shows its provider and keeps it when the default changes.
+- [x] A prompt streams a reply; status goes Running then Your turn.
+- [x] Stop cancels the turn (`session/cancel`); the next prompt works.
+- [x] agy missing or signed out: the chat says so in plain words. A test shows Claude sessions still start then.
+- [x] Closing the session or quitting leaves no agy process (whole tree).

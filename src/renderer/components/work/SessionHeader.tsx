@@ -13,7 +13,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { ObservedSession, Workspace } from '../../../shared/types'
+import { DEFAULT_PROVIDER, type ObservedSession, type SessionProvider, type Workspace } from '../../../shared/types'
 import { useChatItemsStore } from '../../state/chatItemsStore'
 import {
   useProjectViewsStore,
@@ -117,23 +117,27 @@ export function HostedSessionHeader({ workspace, view, session, place }: HostedP
             >
               <Terminal size={14} strokeWidth={2} />
             </Button>
-            <ChatMenu view={view} session={session} />
+            <ChatMenu workspace={workspace} view={view} session={session} />
             <HalfControls place={place} closable={false} />
           </span>
         }
       >
         <HeaderRow icon={<SessionIdentity workspace={workspace} />} title={session.title}>
-          <HostedAccountBadge workspace={workspace} paneId={session.id} />
+          {session.provider === 'google' ? (
+            <Badge tooltip="Runs on Google (agy)">Google</Badge>
+          ) : (
+            <HostedAccountBadge workspace={workspace} paneId={session.id} />
+          )}
           <StatusTag status={status} />
         </HeaderRow>
       </Toolbar>
-      <AccountMismatchNotice workspace={workspace} paneId={session.id} />
+      {session.provider !== 'google' && <AccountMismatchNotice workspace={workspace} paneId={session.id} />}
       <CurrentTicketStrip workspace={workspace} paneId={session.id} />
     </>
   )
 }
 
-function ChatMenu({ view, session }: { view: ProjectView; session: ClaudeChatSession }) {
+function ChatMenu({ workspace, view, session }: { workspace: Workspace; view: ProjectView; session: ClaudeChatSession }) {
   const menu = useMenu()
   const store = useProjectViewsStore
 
@@ -143,9 +147,16 @@ function ChatMenu({ view, session }: { view: ProjectView; session: ClaudeChatSes
   }
 
   const newChat = (model: ClaudeModel) => {
-    const created = store.getState().addClaudeSession(view.projectId, { model })
+    const created = store.getState().addClaudeSession(view.projectId, { provider: 'claude', model })
     if (created) openSession(created.id)
   }
+
+  const newOnProvider = (provider: SessionProvider) => {
+    const created = store.getState().addClaudeSession(view.projectId, { provider })
+    if (created) openSession(created.id)
+  }
+
+  const otherProvider: SessionProvider = (workspace.defaultProvider ?? DEFAULT_PROVIDER) === 'google' ? 'claude' : 'google'
 
   const duplicate = () => {
     const dup = store.getState().duplicateSession(view.projectId, session.id)
@@ -179,6 +190,12 @@ function ChatMenu({ view, session }: { view: ProjectView; session: ClaudeChatSes
       </span>
       <Popover open={menu.open} onClose={menu.close} anchor={menu.anchor} align="end" label="session actions">
         <PopoverMenu label="session actions">
+          <MenuItem
+            icon={MessageCirclePlus}
+            label={`new ${otherProvider === 'google' ? 'Google' : 'Claude'} session here`}
+            description="keeps workspace default"
+            onClick={act(() => newOnProvider(otherProvider))}
+          />
           {MODELS.map((m) => (
             <MenuItem key={m} icon={MessageCirclePlus} label={`new ${m} session here`} onClick={act(() => newChat(m))} />
           ))}

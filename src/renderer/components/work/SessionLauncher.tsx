@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FolderPlus, ListPlus, Pencil, Plus } from 'lucide-react'
-import type { LocalSessionInfo, SessionStatus, Workspace } from '../../../shared/types'
+import { DEFAULT_PROVIDER, type LocalSessionInfo, type SessionProvider, type SessionStatus, type Workspace } from '../../../shared/types'
 import { accountOf } from '../../state/accounts'
 import { useLauncherStore } from '../../state/launcherStore'
 import { useObservedStore } from '../../state/observedStore'
@@ -32,6 +32,7 @@ type FinalAction = Exclude<PickAction, { kind: 'show-all' }>
 const workspaceById = (id: string): Workspace | undefined => useWorkspacesStore.getState().workspaces.find((w) => w.id === id)
 
 const DOT_STATUS: Record<PastSessionDotState, SessionStatus> = { running: 'running', waiting: 'needs-approval', idle: 'idle' }
+const providerLabel = (p: SessionProvider): string => (p === 'google' ? 'Google' : 'Claude')
 
 /** The one picker behind + New session, Ctrl+T, Past sessions… and Ctrl+L: a project, then its New chat and recent sessions. */
 export function SessionLauncher() {
@@ -66,8 +67,12 @@ function ProjectPicker({ start }: { start: PickerStep }) {
     close()
     const target = workspaceById(action.workspaceId)
     if (!target) return
-    if (action.kind === 'new-chat') startSession(target, draft !== null ? { draft } : undefined)
-    else if (action.kind === 'resume' || !openSession(action.paneId)) void resumeSession(target, action.session)
+    if (action.kind === 'new-chat') {
+      startSession(target, {
+        ...(draft !== null ? { draft } : {}),
+        ...(action.provider ? { provider: action.provider } : {})
+      })
+    } else if (action.kind === 'resume' || !openSession(action.paneId)) void resumeSession(target, action.session)
     else useRecentProjectsStore.getState().touch(target.id)
   }
 
@@ -228,7 +233,26 @@ function SessionsStep({ step, workspace, onBack, onRun, onClose }: SessionsStepP
       onPick: () => enter({ kind: 'session', session: s })
     }
   })
-  const pinned: QuickPickItem[] = [{ key: 'new-chat', icon: Plus, label: 'New chat', keepOpen: true, onPick: () => enter({ kind: 'new-chat' }) }]
+  const defaultProvider: SessionProvider = workspace.defaultProvider ?? DEFAULT_PROVIDER
+  const otherProvider: SessionProvider = defaultProvider === 'google' ? 'claude' : 'google'
+  const pinned: QuickPickItem[] = [
+    {
+      key: 'new-chat',
+      icon: Plus,
+      label: 'New chat',
+      ...(defaultProvider === 'google' ? { description: 'Google' } : {}),
+      keepOpen: true,
+      onPick: () => enter({ kind: 'new-chat' })
+    },
+    {
+      key: 'new-chat-other',
+      icon: Plus,
+      label: `New ${providerLabel(otherProvider)} chat`,
+      description: 'keeps workspace default',
+      keepOpen: true,
+      onPick: () => enter({ kind: 'new-chat', provider: otherProvider })
+    }
+  ]
   const footer: QuickPickItem[] =
     hidden > 0 ? [{ key: 'show-all', icon: ListPlus, label: 'Show all', description: `${hidden} more`, keepOpen: true, onPick: () => enter({ kind: 'show-all' }) }] : []
 

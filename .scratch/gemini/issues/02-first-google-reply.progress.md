@@ -1,0 +1,3 @@
+- Done: Built `src/main/agy/` (`locator.ts`, `acpClient.ts`, `translate.ts`, `session.ts`), wired `ClaudeManager` and `IPC.CLAUDE_START` by `SessionProvider`, added workspace `defaultProvider` setting, alternate-provider launcher picks, and `Google` badges in session header and Work list.
+- For next tickets: `AcpClient` already supports `onRequest` / `reply` / `replyError` for ticket 03 (`session/request_permission`), `parseAcpInit` already populates `SessionInit.models` with `supportedEffortLevels` for ticket 04, and `locateAgy` in `src/main/agy/locator.ts` is ready for tickets 06 and 07.
+- Open problems: None.

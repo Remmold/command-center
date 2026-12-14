@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { FolderPlus, Trash2, UserRound } from 'lucide-react'
-import type { Workspace } from '../../../shared/types'
+import { DEFAULT_PROVIDER, type SessionProvider, type Workspace } from '../../../shared/types'
 import { groupByRepo, type RepoGroupView } from '../../../shared/repoGroups'
 import { workspacesByAccount, type AccountWorkspaces } from '../../state/accounts'
 import { useProjectViewsStore } from '../../state/projectViewsStore'
@@ -16,6 +16,7 @@ import { Button } from '../ui/Button'
 import { DrawerList } from '../ui/Drawer'
 import { ListRowLabel, ListRowText } from '../ui/ListRow'
 import { Page, PageBody, PageGroup, PageHeader, PageNote } from '../ui/Page'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { SortableItem } from '../ui/SortableItem'
 import { VsCodeAccountsBanner } from '../VsCodeAccountsBanner'
 
@@ -84,8 +85,14 @@ function AccountBlock({ group, repoGroups }: { group: AccountWorkspaces; repoGro
   )
 }
 
+const PROVIDER_OPTIONS: { value: SessionProvider; label: string; title: string }[] = [
+  { value: 'claude', label: 'Claude', title: 'New sessions start on Claude' },
+  { value: 'google', label: 'Google', title: 'New sessions start on Google (agy)' }
+]
+
 function WorkspaceItem({ workspace, repoGroup }: { workspace: Workspace; repoGroup: RepoGroupView | undefined }) {
   const remove = useWorkspacesStore((s) => s.remove)
+  const setProvider = useWorkspacesStore((s) => s.setProvider)
   const closeProject = useProjectViewsStore((s) => s.closeProject)
   const repoName = useRepoDisplayName(workspace.repoGroupKey, workspace.repoName)
   const handleRemove = (): void => {
@@ -100,6 +107,12 @@ function WorkspaceItem({ workspace, repoGroup }: { workspace: Workspace; repoGro
       {repoGroup && <RepoIdentityEditor group={repoGroup} />}
       {workspace.worktreeTag && <Badge>{workspace.worktreeTag}</Badge>}
       <ListRowText primary={workspace.name} secondary={workspace.path} />
+      <SegmentedControl
+        label={`Default provider for ${workspace.name}`}
+        options={PROVIDER_OPTIONS}
+        value={workspace.defaultProvider ?? DEFAULT_PROVIDER}
+        onChange={(provider) => void setProvider(workspace.id, provider)}
+      />
       <ProfilePicker workspace={workspace} labelled />
       <Button variant="ghost" onClick={handleRemove} tooltip="Forget this workspace; its files stay on disk">
         <Trash2 size={12} />

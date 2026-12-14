@@ -56,6 +56,8 @@ import { model3dSessionEnv } from './model3d/run'
 import { setScreenFocus } from './sessions/screenFocus'
 import {
   DEFAULT_PROFILE_ID,
+  DEFAULT_PROVIDER,
+  isSessionProvider,
   type AddWorkspaceResult,
   type AdoptResult,
   type ClaudeStartOptions,
@@ -207,6 +209,11 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     return updated
   })
 
+  ipcMain.handle(IPC.WORKSPACES_SET_PROVIDER, async (_e, id: string, provider: unknown) => {
+    if (!isSessionProvider(provider)) return null
+    return workspaces.setProvider(id, provider)
+  })
+
   ipcMain.handle(IPC.WORKSPACES_REORDER, (_e, ids: unknown) =>
     workspaces.reorder(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [])
   )
@@ -301,6 +308,7 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
   unsubscribers.push(
     () => usage.stop(),
     claudeManager.onEvent((paneId, event) => {
+      if (claudeManager.providerOf(paneId) !== 'claude') return
       const type = (event as { type?: unknown } | null)?.type
       if (type === 'result') usage.turnEnded(claudeManager.profileOf(paneId))
       else if (type === 'rate_limit_event') {
@@ -370,16 +378,20 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     })
   )
 
-  // Claude (stream-json subprocess)
+  // Hosted sessions (Claude stream-json or Google ACP)
   ipcMain.handle(IPC.CLAUDE_START, async (_e, options: ClaudeStartOptions) => {
     const workspace = await workspaces.findByPath(options.cwd)
+    const provider = options.provider ?? workspace?.defaultProvider ?? DEFAULT_PROVIDER
+    if (provider === 'google') {
+      return claudeManager.start({ ...options, provider })
+    }
     if (!workspace) console.warn('[profiles] no workspace at', options.cwd, '- session runs on Default')
     const { profileId, env } = await profiles.prepareSession(workspace?.profileId ?? DEFAULT_PROFILE_ID)
     const teleported = options.resumeSessionId ? await isTeleportedSession(await transcriptsDirForCwd(options.cwd), options.resumeSessionId) : false
     const allowed = await readPromptSuggestionsAllowed(join((await profiles.get(profileId)).configDir, 'settings.json'))
     const promptSuggestions = options.promptSuggestions !== false && allowed
     const profileEnv = { ...env, ...model3dSessionEnv(model3dJobsFolder(), options.paneId) }
-    const started = claudeManager.start({ ...options, promptSuggestions, profileEnv, profileId, teleported, extraArgs: [`--append-system-prompt=${SESSION_INSTRUCTIONS}`] })
+    const started = claudeManager.start({ ...options, provider, promptSuggestions, profileEnv, profileId, teleported, extraArgs: [`--append-system-prompt=${SESSION_INSTRUCTIONS}`] })
     return started.ok ? { ...started, profileId: claudeManager.profileOf(options.paneId) } : started
   })
   ipcMain.handle(IPC.CLAUDE_PROCESS_PROFILE, (_e, paneId: string) => (claudeManager.isAlive(paneId) ? claudeManager.profileOf(paneId) : null))

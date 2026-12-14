@@ -2,7 +2,7 @@ import { isWaiting, nextWaiting, STATUS_LABEL } from '../../shared/needsYou'
 import { accountOf, accountRank, type Account } from './accounts'
 import { repoDisplayName, type RepoIdentityViews } from '../../shared/repoIdentity'
 import { UNGROUPED, type SidebarLayout } from '../../shared/sidebarGroups'
-import { OBSERVED_STATUS_LABEL, type ObservedSession, type ObservedStatus, type SessionStatus, type SessionStatusEntry, type Workspace } from '../../shared/types'
+import { OBSERVED_STATUS_LABEL, type ObservedSession, type ObservedStatus, type SessionProvider, type SessionStatus, type SessionStatusEntry, type Workspace } from '../../shared/types'
 import { chatHosts, EMPTY_ACCOUNT, groupOrder, type AccountChats, type SeedRepo } from './sidebarGroups'
 
 export interface HostedSessionInput {
@@ -12,6 +12,7 @@ export interface HostedSessionInput {
   lastActivityAt: number
   /** `model · effort`, e.g. "Opus 5.5 · High". */
   modelTag?: string
+  provider?: SessionProvider
   claudeSessionId?: string
 }
 
@@ -44,6 +45,7 @@ export interface HostedRow extends RowBase {
   /** When the current status began; 0 before the session has reported one. */
   statusSince: number
   modelTag?: string
+  provider?: SessionProvider
 }
 
 export interface ObservedRow extends RowBase {
@@ -105,6 +107,7 @@ export function sessionList(input: SessionListInput): SessionGroup[] {
       status,
       statusSince: entry?.since ?? 0,
       modelTag: h.modelTag,
+      ...(h.provider ? { provider: h.provider } : {}),
       placeId: `pane:${h.paneId}`,
       session: h.claudeSessionId
     })
@@ -303,8 +306,9 @@ export function waitingBadge(n: number, name: string, open: boolean): { text: st
 export function sessionRowTooltip(row: SessionRow): string {
   const where = [row.repoName, row.workspace.worktreeTag].filter(Boolean).join(' · ')
   if (row.kind === 'observed') return `${row.title} · ${where} · ${OBSERVED_STATUS_LABEL[row.status]} in VS Code (read-only)`
+  const provider = row.provider === 'google' ? 'Google · ' : ''
   const model = row.modelTag ? `${row.modelTag} · ` : ''
-  return `${row.title} · ${where} · ${model}${STATUS_LABEL[row.status]} · double-click to rename, Ctrl+click to open beside`
+  return `${row.title} · ${where} · ${provider}${model}${STATUS_LABEL[row.status]} · double-click to rename, Ctrl+click to open beside`
 }
 
 /** What is folded shut: account profile ids; a group's own fold is its `folded`. */

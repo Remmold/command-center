@@ -51,6 +51,8 @@ const api: RendererApi = {
     remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC.WORKSPACES_REMOVE, id),
     setProfile: (id: string, profileId: string): Promise<Workspace | null> =>
       ipcRenderer.invoke(IPC.WORKSPACES_SET_PROFILE, id, profileId),
+    setProvider: (id, provider): Promise<Workspace | null> =>
+      ipcRenderer.invoke(IPC.WORKSPACES_SET_PROVIDER, id, provider),
     reorder: (ids: string[]): Promise<Workspace[]> => ipcRenderer.invoke(IPC.WORKSPACES_REORDER, ids)
   },
   sidebarGroups: {

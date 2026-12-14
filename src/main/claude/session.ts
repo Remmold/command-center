@@ -3,6 +3,7 @@ import { locateClaude } from '../pty/claude-locator'
 import { CONFIG_DIR_VAR } from '../../shared/profiles'
 import type { ClaudeStartOptions, UserContentBlock, SessionInit } from '../../shared/types'
 import { childEnv } from '../util/childEnv'
+import { killTree } from '../util/killTree'
 import { ControlChannel, type ControlPayload, type IncomingHandler } from './controlChannel'
 import { parseInitialize } from './initialize'
 import { claudeArgs } from './args'
@@ -24,22 +25,6 @@ export interface ClaudeSessionOptions extends ClaudeStartOptions {
 
 /** Set by the extension for its CLI: with tasks off the CLI keeps TodoWrite, which the chat draws as a checklist. */
 const EXTENSION_ENV: Readonly<Record<string, string>> = { CLAUDE_CODE_ENABLE_TASKS: '0' }
-
-/** A stuck taskkill must not keep the CLI from its stdin close and kill. */
-const KILL_TREE_LIMIT_MS = 2000
-
-function killTree(pid: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, KILL_TREE_LIMIT_MS)
-    const done = (): void => {
-      clearTimeout(timer)
-      resolve()
-    }
-    const taskkill = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
-    taskkill.on('exit', done)
-    taskkill.on('error', done)
-  })
-}
 
 export class ClaudeSession {
   readonly paneId: string

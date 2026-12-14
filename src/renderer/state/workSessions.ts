@@ -113,7 +113,8 @@ function hostedInputs(
       workspaceId: v.projectId,
       title: c.title,
       lastActivityAt: byPane[c.id]?.since ?? 0,
-      modelTag: modelTagOf(c, profileId, models),
+      modelTag: c.provider === 'google' ? undefined : modelTagOf(c, profileId, models),
+      ...(c.provider ? { provider: c.provider } : {}),
       claudeSessionId: c.claudeSessionId
     }))
   })

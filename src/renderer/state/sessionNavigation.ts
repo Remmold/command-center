@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { LocalSessionInfo, Workspace } from '../../shared/types'
+import type { LocalSessionInfo, SessionProvider, Workspace } from '../../shared/types'
 import { closeHalf, dropChats, focusHalf, openChat, replaceChat, splitPair, type ChatPair, type ChatRef, type HalfIndex } from './chatPair'
 import { useChatPairStore } from './chatPairStore'
 import { useChatItemsStore } from './chatItemsStore'
@@ -168,6 +168,8 @@ export function openSessionInPlaceOf(from: ChatRef, paneId: string): void {
 }
 
 export interface StartOptions {
+  /** Overrides the workspace's default provider for this session only. */
+  provider?: SessionProvider
   /** Waits in the new chat's input; never sent by itself. */
   draft?: string
   /** Folders outside the workspace the session may read without asking. */
@@ -189,10 +191,10 @@ export interface SendStart {
 }
 
 /** Opens a new chat in the workspace, on its account profile; with `send`, starts it in Work without showing it. */
-export function startSession(workspace: Workspace, { draft, addDirs, send }: StartOptions = {}): boolean {
+export function startSession(workspace: Workspace, { provider, draft, addDirs, send }: StartOptions = {}): boolean {
   useRecentProjectsStore.getState().touch(workspace.id)
   const views = useProjectViewsStore.getState()
-  const prepared = draft !== undefined || addDirs !== undefined || send !== undefined
+  const prepared = provider !== undefined || draft !== undefined || addDirs !== undefined || send !== undefined
   if (!views.views[workspace.id]) {
     views.openProject(workspace, { firstSession: !prepared })
     if (!prepared) {
@@ -200,7 +202,13 @@ export function startSession(workspace: Workspace, { draft, addDirs, send }: Sta
       return first ? openSession(first.id) : false
     }
   }
-  const created = useProjectViewsStore.getState().addClaudeSession(workspace.id, { addDirs, id: send?.id, model: send?.model, effort: send?.effort })
+  const created = useProjectViewsStore.getState().addClaudeSession(workspace.id, {
+    provider,
+    addDirs,
+    id: send?.id,
+    model: send?.model,
+    effort: send?.effort
+  })
   if (!created) return false
   // The input box reads its draft once, as the chat mounts.
   if (draft !== undefined) saveDraft(created.id, draft)

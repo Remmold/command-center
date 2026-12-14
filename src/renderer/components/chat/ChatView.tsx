@@ -70,7 +70,7 @@ import { Brain } from 'lucide-react'
 import { RemoteControlPill } from './RemoteControlPill'
 import { REMOTE_CONTROL_COMMAND, REMOTE_CONTROL_DESCRIPTION, isRemoteControlCommand, remoteControlOffered } from './remoteControl'
 import { remoteControlOf, useRemoteControlStore } from '../../state/remoteControlStore'
-import { DEFAULT_PROFILE_ID, THINKING_BUDGET } from '../../../shared/types'
+import { DEFAULT_PROFILE_ID, DEFAULT_PROVIDER, THINKING_BUDGET, type SessionProvider } from '../../../shared/types'
 import type {
   ClaudeAssistantEvent,
   ClaudeEvent,
@@ -111,6 +111,7 @@ const WITH_REMOTE_CONTROL: readonly LocalAction[] = [...LOCAL_ACTIONS, REMOTE_CO
 interface Props {
   paneId: string
   cwd: string
+  provider?: SessionProvider
   model?: string
   effort?: string
   thinking?: boolean
@@ -134,12 +135,12 @@ function sameStrings(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
-function formatInitNote(init: ClaudeSystemEvent): string {
+function formatInitNote(init: ClaudeSystemEvent, provider: SessionProvider = DEFAULT_PROVIDER): string {
   const model = (init.model as string) ?? 'unknown model'
   const sid = (init.session_id as string) ?? ''
   const slashCount = Array.isArray(init.slash_commands) ? init.slash_commands.length : 0
   const mcpServers = Array.isArray(init.mcp_servers) ? init.mcp_servers.length : 0
-  const parts = [`claude code · ${model}`]
+  const parts = [`${provider === 'google' ? 'google' : 'claude code'} · ${model}`]
   if (sid) parts.push(`session: ${sid.slice(0, 8)}…`)
   if (slashCount > 0) parts.push(`${slashCount} slash commands`)
   if (mcpServers > 0) parts.push(`${mcpServers} mcp server(s)`)
@@ -157,6 +158,7 @@ interface AnthropicStreamInner {
 export const ChatView = memo(function ChatView({
   paneId,
   cwd,
+  provider = DEFAULT_PROVIDER,
   model,
   effort,
   thinking = true,
@@ -349,7 +351,7 @@ export const ChatView = memo(function ChatView({
       release(useHeldPromptsStore.getState().byPane[paneId] ?? [])
       useHeldPromptsStore.getState().set(paneId, [])
       appendItems(paneId, [
-        { kind: 'system', id: crypto.randomUUID(), text: 'claude process exited', at: Date.now() }
+        { kind: 'system', id: crypto.randomUUID(), text: `${provider === 'google' ? 'google' : 'claude'} process exited`, at: Date.now() }
       ])
     })
 
@@ -481,7 +483,7 @@ export const ChatView = memo(function ChatView({
       if (sys.subtype === 'init') {
         if (Array.isArray(sys.slash_commands)) setInitCommandNames(sys.slash_commands.filter((n): n is string => typeof n === 'string'))
         appendItems(paneId, [
-          { kind: 'system', id: crypto.randomUUID(), text: formatInitNote(sys), at: Date.now() }
+          { kind: 'system', id: crypto.randomUUID(), text: formatInitNote(sys, provider), at: Date.now() }
         ])
       }
       return
@@ -546,12 +548,15 @@ export const ChatView = memo(function ChatView({
     }
     if (event.type === 'result') {
       const re = event as ClaudeResultEvent
-      void refreshContextUsage()
+      if (provider !== 'google') void refreshContextUsage()
       if (interruptedRef.current) {
         interruptedRef.current = false
         setTurnActive(false)
         setInProgress(null)
         return
+      }
+      if (re.is_error && typeof re.result === 'string' && re.result.trim()) {
+        setError(re.result)
       }
       const item: ResultItem = {
         kind: 'result',
@@ -628,6 +633,23 @@ export const ChatView = memo(function ChatView({
 
   const launch = async (): Promise<boolean> => {
     setError(null)
+    if (provider === 'google') {
+      launchCountRef.current += 1
+      const res = await window.api.claude.start({
+        paneId,
+        cwd,
+        provider: 'google',
+        resumeSessionId
+      })
+      if (!res.ok) {
+        setError(res.error ?? 'failed to start google session')
+        if (resumeSessionId) useProjectViewsStore.getState().clearClaudeSessionId(paneId)
+        return false
+      }
+      startedRef.current = true
+      setProcessRunning(true)
+      return true
+    }
     const startMode = await launchMode()
     launchedModeRef.current = startMode
     launchedBypassRef.current = allowBypassSetting
@@ -641,6 +663,7 @@ export const ChatView = memo(function ChatView({
     const res = await window.api.claude.start({
       paneId,
       cwd,
+      provider: 'claude',
       ...flags,
       thinking,
       resumeSessionId,
@@ -897,7 +920,9 @@ export const ChatView = memo(function ChatView({
                 </ChatBanner>
               )}
               {items.length === 0 && !error && !processRunning && !inProgress && (
-                <div className="py-10 text-center text-sm text-faint">starting claude…</div>
+                <div className="py-10 text-center text-sm text-faint">
+                  {provider === 'google' ? 'starting google…' : 'starting claude…'}
+                </div>
               )}
               {showIdleBanner && (
                 <ChatBanner
@@ -909,7 +934,7 @@ export const ChatView = memo(function ChatView({
                 >
                   {resumeSessionId
                     ? 'paused — sending will resume this session'
-                    : 'idle — sending will start a new claude process'}
+                    : `idle — sending will start a new ${provider === 'google' ? 'google' : 'claude'} process`}
                 </ChatBanner>
               )}
               <ChatItems items={items} cwd={cwd} streaming={inProgress} thinkingTokens={thinkingTokens} agents={agents} busy={turnActive} background={background} paneId={paneId} />

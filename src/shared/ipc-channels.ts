@@ -4,6 +4,7 @@ export const IPC = {
   WORKSPACES_ADD_PATH: 'workspaces:addPath',
   WORKSPACES_REMOVE: 'workspaces:remove',
   WORKSPACES_SET_PROFILE: 'workspaces:setProfile',
+  WORKSPACES_SET_PROVIDER: 'workspaces:setProvider',
   WORKSPACES_REORDER: 'workspaces:reorder',
   SIDEBAR_GROUPS_LOAD: 'sidebarGroups:load',
   SIDEBAR_GROUPS_SAVE: 'sidebarGroups:save',

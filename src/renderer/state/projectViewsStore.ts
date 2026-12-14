@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import { DEFAULT_PROFILE_ID, DEFAULT_SHELL_KIND, type PtyKind, type Workspace } from '../../shared/types'
+import { DEFAULT_PROFILE_ID, DEFAULT_SHELL_KIND, type PtyKind, type SessionProvider, type Workspace } from '../../shared/types'
 import { useChatItemsStore } from './chatItemsStore'
 import {
   LAYOUT_VERSION,
@@ -34,6 +34,8 @@ export type ClaudeModel = 'sonnet' | 'opus' | 'haiku' | string
 
 export interface ClaudeChatSession extends SessionTitle {
   id: string
+  /** Provider this session runs on for life; unset means Claude. */
+  provider?: SessionProvider
   /** The session's own model pick; unset follows the user settings.json default. */
   model?: ClaudeModel
   /** The session's own effort pick; unset follows the saved or CLI default. */
@@ -108,7 +110,15 @@ interface ProjectViewsState {
 
   addClaudeSession: (
     projectId: string,
-    options?: { id?: string; claudeSessionId?: string; model?: ClaudeModel; effort?: string; permissionMode?: PermissionMode; addDirs?: string[] }
+    options?: {
+      id?: string
+      provider?: SessionProvider
+      claudeSessionId?: string
+      model?: ClaudeModel
+      effort?: string
+      permissionMode?: PermissionMode
+      addDirs?: string[]
+    }
   ) => ClaudeChatSession | null
   closeClaudeSession: (projectId: string, sessionId: string) => void
   setActiveClaudeSession: (projectId: string, sessionId: string) => void
@@ -232,6 +242,10 @@ function profileOf(workspaceId: string): string {
   return useWorkspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.profileId ?? DEFAULT_PROFILE_ID
 }
 
+function defaultProviderOf(workspaceId: string): SessionProvider | undefined {
+  return useWorkspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.defaultProvider
+}
+
 /** The project view a chat session belongs to. */
 export function viewOfSession(views: Record<string, ProjectView>, paneId: string): ProjectView | undefined {
   return Object.values(views).find((v) => v.claudeSessions.some((c) => c.id === paneId))
@@ -259,10 +273,16 @@ export const useProjectViewsStore = create<ProjectViewsState>()(
           set({ activeProjectId: project.id })
           return
         }
+        const defaultProvider = project.defaultProvider
         const firstSession: ClaudeChatSession | null =
           options?.firstSession === false
             ? null
-            : { id: makeId(), title: NEW_SESSION_TITLE, ...startingChoiceOn(project.profileId), thinking: true }
+            : {
+                id: makeId(),
+                title: NEW_SESSION_TITLE,
+                ...(defaultProvider === 'google' ? { provider: 'google' } : startingChoiceOn(project.profileId)),
+                thinking: true
+              }
         const view: ProjectView = {
           projectId: project.id,
           projectName: project.name,
@@ -328,10 +348,17 @@ export const useProjectViewsStore = create<ProjectViewsState>()(
       addClaudeSession: (projectId, options) => {
         const view = get().views[projectId]
         if (!view) return null
+        const provider = options?.provider ?? defaultProviderOf(projectId)
+        const isGoogle = provider === 'google'
         const session: ClaudeChatSession = {
           id: options?.id ?? makeId(),
           title: NEW_SESSION_TITLE,
-          ...(options?.model || options?.effort ? pickedOf(options) : startingChoiceOn(profileOf(projectId))),
+          ...(isGoogle ? { provider: 'google' } : {}),
+          ...(options?.model || options?.effort
+            ? pickedOf(options)
+            : isGoogle
+              ? {}
+              : startingChoiceOn(profileOf(projectId))),
           thinking: true,
           ...(options?.claudeSessionId ? { claudeSessionId: options.claudeSessionId } : {}),
           permissionMode: options?.permissionMode,
@@ -431,6 +458,7 @@ export const useProjectViewsStore = create<ProjectViewsState>()(
         const dup: ClaudeChatSession = {
           id: makeId(),
           title: NEW_SESSION_TITLE,
+          ...(source.provider ? { provider: source.provider } : {}),
           model: source.model,
           effort: source.effort,
           thinking: source.thinking,

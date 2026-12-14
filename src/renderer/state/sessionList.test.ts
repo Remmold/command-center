@@ -66,10 +66,19 @@ const NO_LAYOUT: SidebarLayout = { accounts: {} }
 const shape = (list: ReturnType<typeof sessionList>) => list.map((g) => [g.id, g.rows.map((r) => r.title)])
 
 describe('session list', () => {
-  it("carries a hosted session's model · effort tag onto its row", () => {
-    const list = sessionList(input({ hosted: [{ ...hosted('a', 'one'), modelTag: 'Opus 5.5 · High' }, hosted('b', 'two')] }))
+  it("carries a hosted session's model · effort tag and provider onto its row", () => {
+    const list = sessionList(
+      input({
+        hosted: [
+          { ...hosted('a', 'one'), modelTag: 'Opus 5.5 · High' },
+          { ...hosted('b', 'two'), provider: 'google' }
+        ]
+      })
+    )
     const rows = list.flatMap((g) => g.rows)
     expect(rows.map((r) => (r.kind === 'hosted' ? r.modelTag : null))).toEqual(['Opus 5.5 · High', undefined])
+    expect(rows.map((r) => (r.kind === 'hosted' ? r.provider : null))).toEqual([undefined, 'google'])
+    expect(sessionRowTooltip(rows[1])).toContain('Google')
   })
 
   it('groups sessions as Needs you, Running, Idle, In VS Code, leaving out empty groups', () => {

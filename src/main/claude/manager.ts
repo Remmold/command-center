@@ -1,12 +1,25 @@
 import {
   DEFAULT_PROFILE_ID,
+  DEFAULT_PROVIDER,
   type ClaudeStartOptions,
   type ControlResult,
+  type SessionProvider,
   type UserContentBlock,
   type SessionInit
 } from '../../shared/types'
+import { GoogleSession } from '../agy/session'
 import { ClaudeSession } from './session'
 import type { ControlPayload, IncomingHandler } from './controlChannel'
+
+interface HostedSession {
+  send(content: UserContentBlock[], uuid: string): void
+  request(subtype: string, fields?: ControlPayload): Promise<ControlPayload>
+  setIncomingHandler(handler: IncomingHandler | null): void
+  initInfo(): SessionInit | null
+  interrupt(): void
+  kill(): Promise<void>
+  isAlive(): boolean
+}
 
 type EventCallback = (paneId: string, event: unknown) => void
 type ExitCallback = (paneId: string, code: number | null) => void
@@ -27,8 +40,9 @@ export interface StartOptions extends ClaudeStartOptions {
 export type IncomingHandlerFactory = (paneId: string) => IncomingHandler
 
 class ClaudeManager {
-  private sessions = new Map<string, ClaudeSession>()
+  private sessions = new Map<string, HostedSession>()
   private profileIds = new Map<string, string>()
+  private providers = new Map<string, SessionProvider>()
   private eventListeners: EventCallback[] = []
   private exitListeners: ExitCallback[] = []
   private spawnListeners: SpawnCallback[] = []
@@ -38,42 +52,59 @@ class ClaudeManager {
   private pendingKills = new Set<Promise<void>>()
 
   start(options: StartOptions): { ok: boolean; error?: string } {
-    const { paneId, cwd, profileId = DEFAULT_PROFILE_ID } = options
+    const { paneId, cwd, profileId = DEFAULT_PROFILE_ID, provider = DEFAULT_PROVIDER } = options
     const existing = this.sessions.get(paneId)
     if (existing && existing.isAlive()) return { ok: true }
     try {
-      const session: ClaudeSession = new ClaudeSession({
-        paneId,
-        cwd,
-        model: options.model,
-        effort: options.effort,
-        thinking: options.thinking,
-        allowBypass: options.allowBypass,
-        promptSuggestions: options.promptSuggestions,
-        resumeSessionId: options.resumeSessionId,
-        permissionMode: options.permissionMode,
-        addDirs: options.addDirs,
-        profileEnv: options.profileEnv,
-        extraArgs: options.extraArgs,
-        teleported: options.teleported,
-        onEvent: (id, event) => {
+      const callbacks = {
+        onEvent: (id: string, event: unknown) => {
           for (const cb of this.eventListeners) cb(id, event)
         },
-        onInit: (id, init) => {
+        onInit: (id: string, init: SessionInit) => {
           if (this.sessions.get(id) !== session) return
           for (const cb of this.initListeners) cb(id, init)
         },
-        onExit: (id, code) => {
+        onExit: (id: string, code: number | null) => {
           // A stopped process can exit after a new one took its pane; that exit is stale.
           const current = this.sessions.get(id)
           if (current && current !== session) return
           this.sessions.delete(id)
           for (const cb of this.exitListeners) cb(id, code)
         }
-      })
+      }
+      const session: HostedSession =
+        provider === 'google'
+          ? new GoogleSession({
+              paneId,
+              cwd,
+              provider,
+              model: options.model,
+              effort: options.effort,
+              thinking: options.thinking,
+              resumeSessionId: options.resumeSessionId,
+              permissionMode: options.permissionMode,
+              ...callbacks
+            })
+          : new ClaudeSession({
+              paneId,
+              cwd,
+              model: options.model,
+              effort: options.effort,
+              thinking: options.thinking,
+              allowBypass: options.allowBypass,
+              promptSuggestions: options.promptSuggestions,
+              resumeSessionId: options.resumeSessionId,
+              permissionMode: options.permissionMode,
+              addDirs: options.addDirs,
+              profileEnv: options.profileEnv,
+              extraArgs: options.extraArgs,
+              teleported: options.teleported,
+              ...callbacks
+            })
       if (this.incomingFactory) session.setIncomingHandler(this.incomingFactory(paneId))
       this.sessions.set(paneId, session)
       this.profileIds.set(paneId, profileId)
+      this.providers.set(paneId, provider)
       for (const cb of this.spawnListeners) cb(paneId, cwd)
       return { ok: true }
     } catch (err) {
@@ -84,6 +115,11 @@ class ClaudeManager {
   /** The account profile the pane's latest process was started on. */
   profileOf(paneId: string): string {
     return this.profileIds.get(paneId) ?? DEFAULT_PROFILE_ID
+  }
+
+  /** The provider the pane's latest process was started on. */
+  providerOf(paneId: string): SessionProvider {
+    return this.providers.get(paneId) ?? DEFAULT_PROVIDER
   }
 
   isAlive(paneId: string): boolean {
