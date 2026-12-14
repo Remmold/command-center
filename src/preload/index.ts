@@ -88,6 +88,10 @@ const api: RendererApi = {
     chooseFolder: () => ipcRenderer.invoke(IPC.PROFILES_CHOOSE_FOLDER),
     remove: (id: string) => ipcRenderer.invoke(IPC.PROFILES_REMOVE, id)
   },
+  googleAuth: {
+    status: () => ipcRenderer.invoke(IPC.GOOGLE_AUTH_STATUS),
+    signIn: () => ipcRenderer.invoke(IPC.GOOGLE_AUTH_SIGN_IN)
+  },
   vscodeMatch: {
     get: () => ipcRenderer.invoke(IPC.VSCODE_MATCH_GET),
     dismiss: (keys: string[]) => ipcRenderer.invoke(IPC.VSCODE_MATCH_DISMISS, keys),

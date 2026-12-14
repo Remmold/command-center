@@ -25,6 +25,8 @@ export const IPC = {
   PROFILES_ADOPT: 'profiles:adopt',
   PROFILES_CHOOSE_FOLDER: 'profiles:choose-folder',
   PROFILES_REMOVE: 'profiles:remove',
+  GOOGLE_AUTH_STATUS: 'googleAuth:status',
+  GOOGLE_AUTH_SIGN_IN: 'googleAuth:signIn',
   VSCODE_MATCH_GET: 'vscode-match:get',
   VSCODE_MATCH_DISMISS: 'vscode-match:dismiss',
   VSCODE_MATCH_DISMISS_NOTICE: 'vscode-match:dismiss-notice',

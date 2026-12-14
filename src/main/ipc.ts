@@ -52,6 +52,7 @@ import { UsageService } from './usage/service'
 import { probeUsage } from './usage/probe'
 import { probeGoogleUsage } from './usage/googleUsage'
 import { buildGoogleSystemPrompt } from './agy/systemPrompt'
+import { getGoogleAuthStatus, signInGoogle } from './agy/auth'
 import type { RateLimitInfo } from './usage/usageReply'
 import { model3dJobsFolder, retiredMainChatDir, userDataPath } from './util/paths'
 import { model3dSessionEnv } from './model3d/run'
@@ -296,6 +297,12 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     const removed = await profiles.remove(id)
     if (removed) usage.refresh()
     return removed
+  })
+  ipcMain.handle(IPC.GOOGLE_AUTH_STATUS, () => getGoogleAuthStatus())
+  ipcMain.handle(IPC.GOOGLE_AUTH_SIGN_IN, async () => {
+    const result = await signInGoogle()
+    if (result.ok) usage.refresh(GOOGLE_USAGE_PROFILE_ID)
+    return result
   })
 
   const usage = new UsageService({

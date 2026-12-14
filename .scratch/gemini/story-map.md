@@ -2,7 +2,7 @@
 
 | Story | Ticket | Proving test |
 | --- | --- | --- |
-| 1 | 07 | |
+| 1 | 07 | `src/main/agy/auth.test.ts` |
 | 2 | 02 | `src/renderer/state/sessionProvider.test.ts` |
 | 3 | 02 | `src/renderer/state/projectPicker.test.ts`, `src/renderer/state/sessionProvider.test.ts` |
 | 4 | 02 | `src/renderer/state/sessionList.test.ts`, `src/renderer/state/sessionProvider.test.ts` |
@@ -17,6 +17,6 @@
 | 13 | 05 | `src/main/agy/session.test.ts` (session/resume without replay; failed resume offers fresh session) |
 | 14 | 05 | `src/main/agy/systemPrompt.test.ts`, `src/main/agy/session.test.ts` |
 | 15 | 06 | `src/main/usage/googleUsage.test.ts`, `src/renderer/state/usageModel.test.ts` |
-| 16 | 02, 07 | `src/main/agy/session.test.ts` (missing / signed-out agy; Claude unaffected) |
+| 16 | 02, 07 | `src/main/agy/session.test.ts`, `src/main/agy/auth.test.ts` |
 | 17 | 02 | `src/main/agy/session.test.ts` (whole agy process tree killed on stop) |
 | 18 | 04 | `src/renderer/state/googleControls.test.ts` |

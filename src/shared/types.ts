@@ -512,6 +512,10 @@ export interface RendererApi {
     /** Forgets the profile; never deletes its folder. */
     remove: (id: string) => Promise<boolean>
   }
+  googleAuth: {
+    status: () => Promise<GoogleAuthStatus>
+    signIn: () => Promise<GoogleSignInResult>
+  }
   vscodeMatch: {
     get: () => Promise<VsCodeMatch>
     dismiss: (keys: string[]) => Promise<void>
@@ -939,6 +943,17 @@ export type ObservedOpenResult =
   | { ok: false; error: string }
 
 export const GOOGLE_USAGE_PROFILE_ID = 'google'
+
+export const AGY_QUICKSTART_URL = 'https://antigravity.google/docs/cli'
+
+export type GoogleAuthStatus =
+  | { state: 'not-installed' }
+  | { state: 'signed-out' }
+  | { state: 'signed-in'; detail?: string }
+
+export type GoogleSignInResult =
+  | { ok: true; status: GoogleAuthStatus }
+  | { ok: false; error: string; status: GoogleAuthStatus }
 
 export interface UsageWindowReading {
   /** Percent of the window used, 0-100. */
