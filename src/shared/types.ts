@@ -938,6 +938,8 @@ export type ObservedOpenResult =
   | { ok: true; items: ChatItem[]; shortened: boolean }
   | { ok: false; error: string }
 
+export const GOOGLE_USAGE_PROFILE_ID = 'google'
+
 export interface UsageWindowReading {
   /** Percent of the window used, 0-100. */
   utilization: number
@@ -945,14 +947,25 @@ export interface UsageWindowReading {
   resetsAt: number | null
 }
 
+/** One quota group reported by `agy usage --json` (e.g. "Gemini Models", "Claude and GPT models"). */
+export interface UsageGroupReading {
+  name: string
+  description?: string
+  fiveHour?: UsageWindowReading
+  sevenDay?: UsageWindowReading
+}
+
 /** One account profile's plan limits, as the usage service last read them. */
 export interface ProfileUsage {
   profileId: string
+  provider?: SessionProvider
   loggedIn: boolean
   account: { email?: string; organization?: string; subscriptionType?: string } | null
   /** Absent when the CLI reported the window as null. */
   fiveHour?: UsageWindowReading
   sevenDay?: UsageWindowReading
+  /** Per-group limits for providers (Google) that report several quota groups. */
+  groups?: UsageGroupReading[]
   /** Epoch ms of the last successful read; null before the first. */
   updatedAt: number | null
   refreshing: boolean

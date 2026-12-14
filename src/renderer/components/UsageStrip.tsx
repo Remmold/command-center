@@ -1,9 +1,12 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { GOOGLE_USAGE_PROFILE_ID } from '../../shared/types'
 import { useMenu } from '../hooks/useMenu'
 import { useMinuteClock } from '../hooks/useMinuteClock'
-import type { UsageEntry } from '../state/usageModel'
+import { googleUsageEntry, type UsageEntry } from '../state/usageModel'
 import { useUsageEntries } from '../state/useUsageEntries'
+import { useUsageStore } from '../state/usageStore'
 import { useProfilesStore } from '../state/profilesStore'
+import { findSessionByPane, useProjectViewsStore } from '../state/projectViewsStore'
 import { useViewStore } from '../state/viewStore'
 import { useChatPairStore } from '../state/chatPairStore'
 import { chatKey, useChatAccountStore } from '../state/chatAccountStore'
@@ -19,15 +22,27 @@ import { TwoLineLabel } from './ui/TwoLineLabel'
 function useFocusedChatAccount(): string | null {
   const view = useViewStore((s) => s.view)
   const focused = useChatPairStore((s) => s.pair.halves[s.pair.focused] ?? null)
+  const focusedProvider = useProjectViewsStore((s) =>
+    focused?.kind === 'hosted' ? findSessionByPane(s, focused.paneId)?.session.provider : undefined
+  )
   const profileId = useChatAccountStore((s) => (focused ? (s.byChat[chatKey(focused)] ?? null) : null))
-  return view === 'work' ? profileId : null
+  if (view !== 'work') return null
+  if (focusedProvider === 'google') return GOOGLE_USAGE_PROFILE_ID
+  return profileId
 }
 
 /** Every account profile with its plan-limit bars; the focused chat's account is ringed and the others dimmed. */
 export function UsageStrip() {
   const loadProfiles = useProfilesStore((s) => s.load)
   const now = useMinuteClock()
-  const entries = useUsageEntries(useFocusedChatAccount(), now)
+  const activeAccount = useFocusedChatAccount()
+  const claudeEntries = useUsageEntries(activeAccount, now)
+  const googleRaw = useUsageStore((s) => s.byProfile[GOOGLE_USAGE_PROFILE_ID])
+  const googleEntry = useMemo(
+    () => googleUsageEntry(googleRaw, now, activeAccount === GOOGLE_USAGE_PROFILE_ID),
+    [googleRaw, now, activeAccount]
+  )
+  const entries = useMemo(() => (googleEntry ? [...claudeEntries, googleEntry] : claudeEntries), [claudeEntries, googleEntry])
 
   useEffect(() => {
     void loadProfiles()
@@ -72,7 +87,11 @@ function UsageStripEntry({ entry, now, opensOnRequest, dimmed }: { entry: UsageE
     menu.toggle()
   }
 
-  const tooltip = [entry.email ? `${entry.label} · ${entry.email}` : entry.label, ...entry.bars.map((b) => b.tooltip)].join('\n')
+  const detailLines =
+    entry.groups && entry.groups.length > 0
+      ? entry.groups.flatMap((g) => [g.name, ...g.bars.map((b) => `  ${b.tooltip}`)])
+      : entry.bars.map((b) => b.tooltip)
+  const tooltip = [entry.email ? `${entry.label} · ${entry.email}` : entry.label, ...detailLines].join('\n')
   return (
     <>
       <TitleBarButton

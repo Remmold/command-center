@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AccountProfile, ProfileUsage } from '../../shared/types'
-import { headerUsage, resetAt, resetIn, updatedText, usageEntries } from './usageModel'
+import { GOOGLE_USAGE_PROFILE_ID, type AccountProfile, type ProfileUsage } from '../../shared/types'
+import { googleUsageEntry, headerUsage, resetAt, resetIn, updatedText, usageEntries } from './usageModel'
 
 const NOW = Date.parse('2026-11-21T20:00:00Z')
 const MIN = 60_000
@@ -134,6 +134,60 @@ describe('usageEntries', () => {
       timeZone: UTC
     })
     expect(entry.state).toBe('ready')
+  })
+})
+
+describe('googleUsageEntry', () => {
+  it('returns null when Google usage is absent or logged out', () => {
+    expect(googleUsageEntry(undefined, NOW, false, UTC)).toBeNull()
+    expect(googleUsageEntry(usage({ profileId: GOOGLE_USAGE_PROFILE_ID, loggedIn: false }), NOW, false, UTC)).toBeNull()
+  })
+
+  it('builds group bars with percent used and optional reset times, and preserves stale error marks', () => {
+    const entry = googleUsageEntry(
+      {
+        profileId: GOOGLE_USAGE_PROFILE_ID,
+        provider: 'google',
+        loggedIn: true,
+        account: null,
+        groups: [
+          {
+            name: 'Gemini Models',
+            fiveHour: { utilization: 25, resetsAt: NOW + 120 * MIN },
+            sevenDay: { utilization: 60, resetsAt: Date.parse('2026-11-23T23:00:00Z') }
+          },
+          {
+            name: 'Claude and GPT models',
+            fiveHour: { utilization: 10, resetsAt: null },
+            sevenDay: { utilization: 40, resetsAt: null }
+          }
+        ],
+        updatedAt: NOW - 2 * MIN,
+        refreshing: false,
+        error: 'malformed agy usage reply'
+      },
+      NOW,
+      false,
+      UTC
+    )
+    expect(entry).not.toBeNull()
+    expect(entry!.label).toBe('Google')
+    expect(entry!.state).toBe('ready')
+    expect(entry!.error).toBe('malformed agy usage reply')
+    expect(entry!.groups?.map((g) => g.name)).toEqual(['Gemini Models', 'Claude and GPT models'])
+    expect(entry!.groups?.[0].bars.map((b) => [b.key, b.percent, b.resetText !== null])).toEqual([
+      ['fiveHour', 25, true],
+      ['sevenDay', 60, true]
+    ])
+    expect(entry!.groups?.[1].bars.map((b) => [b.key, b.percent, b.resetText])).toEqual([
+      ['fiveHour', 10, null],
+      ['sevenDay', 40, null]
+    ])
+    // Summary bars for the compact strip reflect the highest utilization per window across groups.
+    expect(entry!.bars.map((b) => [b.key, b.percent])).toEqual([
+      ['fiveHour', 25],
+      ['sevenDay', 60]
+    ])
   })
 })
 

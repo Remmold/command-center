@@ -1,0 +1,3 @@
+- Done: Added `src/main/usage/googleUsage.ts` (`parseGoogleUsage` + `probeGoogleUsage`), wired Google into `UsageService` on the same schedule and Refresh button (turning off cleanly with zero noise when agy is missing or signed out, keeping last reading + error mark on malformed replies), rendered every group's 5h/weekly bars in `UsageStrip` and `AccountUsagePanel`, and guarded `e2e/harness.ts` with `CC_AGY_BIN` + `FAKE_AGY_SIGNED_OUT=1`.
+- For next tickets: `e2e/harness.ts` already sets `CC_AGY_BIN` to `tools/fake-agy/fake-agy.mjs` (defaulting `FAKE_AGY_SIGNED_OUT: '1'`), so ticket 03's Google e2e scenario only needs `env: { FAKE_AGY_SIGNED_OUT: '0', FAKE_AGY_SCRIPT: ... }`!
+- Open problems: None.

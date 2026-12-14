@@ -50,6 +50,7 @@ import { isLocalUrl } from '../shared/localPorts'
 import { agentSweep } from './claude/agentSweepService'
 import { UsageService } from './usage/service'
 import { probeUsage } from './usage/probe'
+import { probeGoogleUsage } from './usage/googleUsage'
 import type { RateLimitInfo } from './usage/usageReply'
 import { model3dJobsFolder, retiredMainChatDir, userDataPath } from './util/paths'
 import { model3dSessionEnv } from './model3d/run'
@@ -57,6 +58,7 @@ import { setScreenFocus } from './sessions/screenFocus'
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROVIDER,
+  GOOGLE_USAGE_PROFILE_ID,
   isSessionProvider,
   type AddWorkspaceResult,
   type AdoptResult,
@@ -299,6 +301,7 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     listProfiles: profiles.list,
     envFor: async (profileId) => (await profiles.prepareSession(profileId)).env,
     probe: probeUsage,
+    probeGoogle: probeGoogleUsage,
     probeDir: userDataPath('usage-probe'),
     onChange: (all) => sendAll(IPC.USAGE_CHANGED, all)
   })
@@ -308,8 +311,11 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
   unsubscribers.push(
     () => usage.stop(),
     claudeManager.onEvent((paneId, event) => {
-      if (claudeManager.providerOf(paneId) !== 'claude') return
       const type = (event as { type?: unknown } | null)?.type
+      if (claudeManager.providerOf(paneId) === 'google') {
+        if (type === 'result') usage.turnEnded(GOOGLE_USAGE_PROFILE_ID)
+        return
+      }
       if (type === 'result') usage.turnEnded(claudeManager.profileOf(paneId))
       else if (type === 'rate_limit_event') {
         const info = (event as { rate_limit_info?: RateLimitInfo }).rate_limit_info

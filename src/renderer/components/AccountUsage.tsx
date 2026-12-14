@@ -84,6 +84,24 @@ function UsageSection({ entry }: { entry: UsageEntry }) {
       </>
     )
   }
+  if (entry.groups && entry.groups.length > 0) {
+    return (
+      <div className="space-y-2.5">
+        {entry.groups.map((group) => (
+          <div key={group.name}>
+            <div className="mb-1 text-[11px] font-medium text-fg" title={group.description}>
+              {group.name}
+            </div>
+            <ul className="-mx-3">
+              {group.bars.map((bar) => (
+                <UsageBarRow key={`${group.name}:${bar.key}`} bar={bar} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    )
+  }
   if (entry.bars.length === 0) return <PopoverNote>Plan limits aren&apos;t available for this login method.</PopoverNote>
   return (
     <ul className="-mx-3">
@@ -98,24 +116,27 @@ function UsageSection({ entry }: { entry: UsageEntry }) {
 export function AccountUsagePanel({ entry, now }: { entry: UsageEntry; now: number }) {
   const refresh = useUsageStore((s) => s.refresh)
   const loggedOut = entry.state === 'not-logged-in'
+  const showAccount = loggedOut || Boolean(entry.email || entry.organization || entry.plan)
   return (
     <>
       <PopoverHeading title="Account & Usage" hint={entry.profileName} />
-      <PopoverSection>
-        <SectionLabel as="h3">Account</SectionLabel>
-        {loggedOut ? (
-          <>
-            <PopoverNote>Not logged in</PopoverNote>
-            <LogInButton profileId={entry.profileId} />
-          </>
-        ) : (
-          <>
-            {entry.email && <DetailRow label="Email" value={entry.email} />}
-            {entry.organization && <DetailRow label="Organization" value={entry.organization} />}
-            {entry.plan && <DetailRow label="Plan" value={entry.plan} />}
-          </>
-        )}
-      </PopoverSection>
+      {showAccount && (
+        <PopoverSection>
+          <SectionLabel as="h3">Account</SectionLabel>
+          {loggedOut ? (
+            <>
+              <PopoverNote>Not logged in</PopoverNote>
+              <LogInButton profileId={entry.profileId} />
+            </>
+          ) : (
+            <>
+              {entry.email && <DetailRow label="Email" value={entry.email} />}
+              {entry.organization && <DetailRow label="Organization" value={entry.organization} />}
+              {entry.plan && <DetailRow label="Plan" value={entry.plan} />}
+            </>
+          )}
+        </PopoverSection>
+      )}
       {!loggedOut && (
         <PopoverSection>
           <SectionLabel as="h3">Usage</SectionLabel>

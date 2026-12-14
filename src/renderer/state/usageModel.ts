@@ -1,4 +1,4 @@
-import type { AccountProfile, ProfileUsage, UsageWindowReading } from '../../shared/types'
+import { GOOGLE_USAGE_PROFILE_ID, type AccountProfile, type ProfileUsage, type UsageWindowReading } from '../../shared/types'
 import { elapsedShare, pace, type Pace } from './usagePace'
 
 export type WindowTone = 'ok' | 'warn' | 'limit'
@@ -32,6 +32,12 @@ export interface UsageBarView {
 
 export type UsageEntryState = 'ready' | 'loading' | 'error' | 'not-logged-in'
 
+export interface UsageGroupView {
+  name: string
+  description?: string
+  bars: UsageBarView[]
+}
+
 export interface UsageEntry {
   profileId: string
   /** The profile's short display name, e.g. "Personal". */
@@ -43,6 +49,8 @@ export interface UsageEntry {
   highlighted: boolean
   state: UsageEntryState
   bars: UsageBarView[]
+  /** Per-group limit bars when the provider reports several quota groups (Google). */
+  groups?: UsageGroupView[]
   updatedAt: number | null
   refreshing: boolean
   error: string | null
@@ -182,6 +190,56 @@ export function usageEntries(input: UsageEntriesInput): UsageEntry[] {
       error: usage?.error ?? null
     }
   })
+}
+
+/** One entry for Google (`agy usage --json`) with every quota group; null when agy is absent or signed out. */
+export function googleUsageEntry(
+  usage: ProfileUsage | undefined,
+  now: number,
+  highlighted = false,
+  timeZone?: string
+): UsageEntry | null {
+  if (!usage || !usage.loggedIn) return null
+  const state = entryState(usage.loggedIn, usage)
+  const groups: UsageGroupView[] =
+    state === 'ready' && usage.groups
+      ? usage.groups.map((g) => ({
+          name: g.name,
+          ...(g.description ? { description: g.description } : {}),
+          bars: WINDOWS.flatMap((spec) => {
+            const reading = g[spec.key]
+            return reading ? [barView(spec, reading, now, timeZone)] : []
+          })
+        }))
+      : []
+
+  const summaryBars: UsageBarView[] =
+    state === 'ready'
+      ? WINDOWS.flatMap((spec) => {
+          let worst: UsageWindowReading | undefined = usage[spec.key]
+          for (const g of usage.groups ?? []) {
+            const reading = g[spec.key]
+            if (reading && (!worst || reading.utilization > worst.utilization)) worst = reading
+          }
+          return worst ? [barView(spec, worst, now, timeZone)] : []
+        })
+      : []
+
+  return {
+    profileId: GOOGLE_USAGE_PROFILE_ID,
+    label: 'Google',
+    profileName: 'Google',
+    plan: null,
+    email: null,
+    organization: null,
+    highlighted,
+    state,
+    bars: summaryBars,
+    groups,
+    updatedAt: usage.updatedAt,
+    refreshing: usage.refreshing,
+    error: usage.error ?? null
+  }
 }
 
 export type HeaderTone = 'neutral' | 'ahead' | 'limit'

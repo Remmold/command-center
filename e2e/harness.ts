@@ -4,7 +4,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { _electron, test as base, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { FAKE_BIN, assertFakeClaude, assertFakeModel3d } from './guard'
+import { FAKE_AGY_BIN, FAKE_BIN, assertFakeAgy, assertFakeClaude, assertFakeModel3d } from './guard'
 import { treeOf, type ProcessRow } from './processTree'
 
 const REPO = resolve(__dirname, '..')
@@ -270,6 +270,8 @@ function appEnv(dirs: ReturnType<typeof seedDirs>, script: ScriptName, model3d: 
     CC_CLAUDE_BIN: FAKE_BIN,
     FAKE_CLAUDE_SCRIPT: SCRIPTS[script],
     FAKE_CLAUDE_LOG: dirs.logFile,
+    CC_AGY_BIN: FAKE_AGY_BIN,
+    FAKE_AGY_SIGNED_OUT: '1',
     CLAUDE_CONFIG_DIR: dirs.configDir,
     CC_VSCODE_USER_DIR: dirs.vscodeUserDir,
     USERPROFILE: dirs.home,
@@ -278,6 +280,7 @@ function appEnv(dirs: ReturnType<typeof seedDirs>, script: ScriptName, model3d: 
   })
   Object.assign(env, extra)
   assertFakeClaude(env.CC_CLAUDE_BIN)
+  assertFakeAgy(env.CC_AGY_BIN)
   assertFakeModel3d(env, root)
   return env
 }

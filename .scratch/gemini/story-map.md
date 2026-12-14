@@ -16,7 +16,7 @@
 | 12 | 04 | |
 | 13 | 05 | |
 | 14 | 05 | |
-| 15 | 06 | |
+| 15 | 06 | `src/main/usage/googleUsage.test.ts`, `src/renderer/state/usageModel.test.ts` |
 | 16 | 02, 07 | `src/main/agy/session.test.ts` (missing / signed-out agy; Claude unaffected) |
 | 17 | 02 | `src/main/agy/session.test.ts` (whole agy process tree killed on stop) |
 | 18 | 04 | |
