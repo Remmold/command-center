@@ -3,6 +3,7 @@ import type { UsageGroupReading, UsageWindowReading } from '../../shared/types'
 import { AgyNotFoundError, locateAgy } from '../agy/locator'
 import { isRecord } from '../claude/controlChannel'
 import { childEnv } from '../util/childEnv'
+import { killTree } from '../util/killTree'
 
 const PROBE_TIMEOUT_MS = 15_000
 
@@ -91,10 +92,13 @@ export async function probeGoogleUsage(cwd: string): Promise<GoogleProbeResult> 
     }
 
     const timer = setTimeout(() => {
-      try {
-        child.kill()
-      } catch {
-        // ignore
+      if (child.pid) void killTree(child.pid)
+      else {
+        try {
+          child.kill()
+        } catch {
+          // ignore
+        }
       }
       finish(() => reject(new Error(`agy usage check timed out after ${PROBE_TIMEOUT_MS / 1000} s`)))
     }, PROBE_TIMEOUT_MS)
@@ -115,7 +119,7 @@ export async function probeGoogleUsage(cwd: string): Promise<GoogleProbeResult> 
       })
     })
 
-    child.on('exit', (code) => {
+    child.on('close', (code) => {
       finish(() => {
         if (code !== 0) {
           const detail = (stderr || stdout).trim()

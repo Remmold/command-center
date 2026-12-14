@@ -1,0 +1,11 @@
+# Lane 2: Manual checks for Google sessions (real `agy`)
+
+Every user story (1–18 in `spec.md`) has automated test coverage against `tools/fake-agy/` (unit tests + `e2e/google.spec.ts`). After installing `0.1.46`, run through these quick live checks against real `agy`:
+
+1. **Settings → Accounts (Story 1):** Open Settings → Accounts. Confirm the **Google** section shows `Signed in as <your email> (Google OAuth).` (or shows **Sign in** if signed out, and clicking it opens Google OAuth in the browser and updates to Signed in without affecting Claude accounts).
+2. **Workspace default & alternate pick (Stories 2–4):** In Settings → Workspaces, set a test workspace's provider to **Google**. Press `Ctrl+T` → pick that workspace → **New chat** starts a Google session (header shows `Google` badge) and **New Claude chat** still starts a Claude session without changing the workspace default.
+3. **Live reply, model & thinking level, mode (Stories 5, 11, 12, 18):** Send a prompt in the Google session; watch thought and text stream in. Switch model (e.g. Gemini 4 Neon → Claude Opus 5.5 served by Google) and thinking level; verify Bypass is not offered in the mode picker, and Context pie, Agents tab, slash menu, Remote Control, and Thinking toggle are hidden. Confirm a Claude session still shows all of them and its saved defaults are unchanged.
+4. **Tools & approvals (Stories 7–10):** Ask Google to run a shell command (e.g. `echo hello`). Verify the approval card appears in chat (and Approvals inbox), session status shows **Needs approval**, Allow runs the command and renders a `Bash` tool row, and Stop interrupts a slow turn cleanly.
+5. **Images, CLAUDE.md, and resume across restart (Stories 6, 13, 14):** Paste a screenshot into a Google prompt and ask what it shows. Quit and reopen Command Center, reopen the Google session, confirm the transcript appears once (not duplicated), and send a follow-up to continue the conversation.
+6. **Usage strip (Story 15):** Check the title-bar usage strip and click the Google entry to verify every quota group (`Gemini Models`, `Claude and GPT models`) shows 5h and weekly percent used and reset times.
+7. **Process cleanup (Story 17):** Close the Google session (or quit Command Center) and verify in Task Manager that no `agy.exe` process remains running.
