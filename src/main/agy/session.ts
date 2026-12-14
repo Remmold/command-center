@@ -5,9 +5,19 @@ import type { EventCallback, ExitCallback, InitCallback } from '../claude/sessio
 import { AcpClient, type JsonRpcParams } from './acpClient'
 import { locateAgy } from './locator'
 import { extractToolResult, mapAcpTool } from './tools'
-import { AcpTurnTranslator, formatAgyError, fromAcpMode, parseAcpInit, toAcpMode } from './translate'
+import {
+  AcpTurnTranslator,
+  formatAgyError,
+  formatAgyResumeError,
+  fromAcpMode,
+  parseAcpInit,
+  toAcpMode,
+  toAcpPromptBlocks
+} from './translate'
 
 export interface GoogleSessionOptions extends ClaudeStartOptions {
+  /** Extra instructions appended to agy's system prompt via `_meta.antigravity.systemPrompt.append`. */
+  systemPromptAppend?: string
   onEvent: EventCallback
   onExit: ExitCallback
   onInit: InitCallback
@@ -72,15 +82,27 @@ export class GoogleSession {
   }
 
   private async startHandshake(options: GoogleSessionOptions): Promise<boolean> {
+    const resuming = Boolean(options.resumeSessionId)
     try {
       await this.client.request('initialize', {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } }
       })
-      const created = await this.client.request('session/new', {
-        cwd: this.cwd,
-        mcpServers: []
-      })
+      const meta = options.systemPromptAppend
+        ? { _meta: { antigravity: { systemPrompt: { append: options.systemPromptAppend } } } }
+        : {}
+      const created = options.resumeSessionId
+        ? await this.client.request('session/resume', {
+            sessionId: options.resumeSessionId,
+            cwd: this.cwd,
+            mcpServers: [],
+            ...meta
+          })
+        : await this.client.request('session/new', {
+            cwd: this.cwd,
+            mcpServers: [],
+            ...meta
+          })
       const parsed = parseAcpInit(created)
       this.sessionId = parsed.sessionId
       this.currentModel = parsed.modelId
@@ -130,11 +152,13 @@ export class GoogleSession {
       return true
     } catch (err) {
       if (!this.client.isAlive()) return false
+      const formatted = formatAgyError(err)
+      const isResumeFailure = resuming && !/not signed in/i.test(formatted)
       this.onEvent(this.paneId, {
         type: 'result',
-        subtype: 'error_during_execution',
+        subtype: isResumeFailure ? 'resume_failed' : 'error_during_execution',
         is_error: true,
-        result: formatAgyError(err),
+        result: isResumeFailure ? formatAgyResumeError(err) : formatted,
         num_turns: 0
       })
       void this.client.kill()
@@ -265,9 +289,7 @@ export class GoogleSession {
     this.promptQueue = this.promptQueue.then(async () => {
       const ready = await this.handshake
       if (!ready || !this.client.isAlive() || !this.sessionId) return
-      const prompt = content
-        .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-        .map((b) => ({ type: 'text', text: b.text }))
+      const prompt = toAcpPromptBlocks(content)
       if (prompt.length === 0) return
 
       const startedAt = Date.now()

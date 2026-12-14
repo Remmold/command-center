@@ -33,6 +33,8 @@ export interface StartOptions extends ClaudeStartOptions {
   profileId?: string
   /** The app's own restrictions for the process; never taken from the renderer. */
   extraArgs?: readonly string[]
+  /** Extra instructions appended to a Google session's system prompt. */
+  systemPromptAppend?: string
   /** The resumed session came from another machine, so Remote Control is not turned on at start. */
   teleported?: boolean
 }
@@ -84,6 +86,7 @@ class ClaudeManager {
               thinking: options.thinking,
               resumeSessionId: options.resumeSessionId,
               permissionMode: options.permissionMode,
+              systemPromptAppend: options.systemPromptAppend,
               ...callbacks
             })
           : new ClaudeSession({

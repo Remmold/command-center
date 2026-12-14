@@ -51,6 +51,7 @@ import { agentSweep } from './claude/agentSweepService'
 import { UsageService } from './usage/service'
 import { probeUsage } from './usage/probe'
 import { probeGoogleUsage } from './usage/googleUsage'
+import { buildGoogleSystemPrompt } from './agy/systemPrompt'
 import type { RateLimitInfo } from './usage/usageReply'
 import { model3dJobsFolder, retiredMainChatDir, userDataPath } from './util/paths'
 import { model3dSessionEnv } from './model3d/run'
@@ -389,7 +390,9 @@ export function registerIpc({ repoIdentities, startWithWindows }: IpcDeps): void
     const workspace = await workspaces.findByPath(options.cwd)
     const provider = options.provider ?? workspace?.defaultProvider ?? DEFAULT_PROVIDER
     if (provider === 'google') {
-      return claudeManager.start({ ...options, provider })
+      const systemPromptAppend = await buildGoogleSystemPrompt(options.cwd, profiles.defaultConfigDir())
+      const started = claudeManager.start({ ...options, provider, systemPromptAppend })
+      return started.ok ? { ...started, profileId: claudeManager.profileOf(options.paneId) } : started
     }
     if (!workspace) console.warn('[profiles] no workspace at', options.cwd, '- session runs on Default')
     const { profileId, env } = await profiles.prepareSession(workspace?.profileId ?? DEFAULT_PROFILE_ID)

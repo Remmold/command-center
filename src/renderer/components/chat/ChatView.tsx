@@ -189,6 +189,7 @@ export const ChatView = memo(function ChatView({
   const [processRunning, setProcessRunning] = useState(false)
   const [turnActive, setTurnActive] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [resumeFailed, setResumeFailed] = useState(false)
   const [inProgress, setInProgress] = useState<AssistantMessageItem | null>(null)
   const [thinkingTokens, setThinkingTokens] = useState<number | undefined>(undefined)
   const [foreground, setForeground] = useState<ForegroundCalls>(NO_FOREGROUND)
@@ -566,6 +567,10 @@ export const ChatView = memo(function ChatView({
         setInProgress(null)
         return
       }
+      if (re.is_error && re.subtype === 'resume_failed') {
+        useProjectViewsStore.getState().clearClaudeSessionId(paneId)
+        setResumeFailed(true)
+      }
       if (re.is_error && typeof re.result === 'string' && re.result.trim()) {
         setError(re.result)
       }
@@ -644,6 +649,7 @@ export const ChatView = memo(function ChatView({
 
   const launch = async (): Promise<boolean> => {
     setError(null)
+    setResumeFailed(false)
     if (provider === 'google') {
       launchCountRef.current += 1
       const googleMode = mode === 'bypassPermissions' ? 'default' : mode
@@ -935,7 +941,34 @@ export const ChatView = memo(function ChatView({
           <div ref={contentRef} className="relative">
             <MessageColumn className="space-y-3">
               {error && (
-                <ChatBanner tone="error" action={<Button variant="secondary" onClick={() => setError(null)}>dismiss</Button>}>
+                <ChatBanner
+                  tone="error"
+                  action={
+                    <span className="inline-flex items-center gap-1.5">
+                      {resumeFailed && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setError(null)
+                            setResumeFailed(false)
+                            void handleResume()
+                          }}
+                        >
+                          start fresh
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setError(null)
+                          setResumeFailed(false)
+                        }}
+                      >
+                        dismiss
+                      </Button>
+                    </span>
+                  }
+                >
                   {error}
                 </ChatBanner>
               )}

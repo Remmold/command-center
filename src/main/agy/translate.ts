@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { CliModel, ContentBlock, SessionInit } from '../../shared/types'
+import type { CliModel, ContentBlock, SessionInit, UserContentBlock } from '../../shared/types'
 
 interface AcpOption {
   value: string
@@ -108,6 +108,32 @@ export function formatAgyError(raw: unknown): string {
     return `Google quota limit reached (${msg}).`
   }
   return msg
+}
+
+/** Explains a failed `session/resume` in plain words and invites starting a fresh session. */
+export function formatAgyResumeError(raw: unknown): string {
+  const base = formatAgyError(raw)
+  if (/not signed in/i.test(base)) return base
+  return `Could not resume the previous Google session (${base}). Start a fresh session to continue.`
+}
+
+export type AcpPromptBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string }
+
+/** Maps Command Center user content blocks (text, base64 images, plain text files) to ACP prompt blocks. */
+export function toAcpPromptBlocks(content: readonly UserContentBlock[]): AcpPromptBlock[] {
+  const blocks: AcpPromptBlock[] = []
+  for (const block of content) {
+    if (block.type === 'text') {
+      blocks.push({ type: 'text', text: block.text })
+    } else if (block.type === 'image') {
+      blocks.push({ type: 'image', data: block.source.data, mimeType: block.source.media_type })
+    } else if (block.type === 'document' && block.source.type === 'text') {
+      blocks.push({ type: 'text', text: `<file name="${block.title}">\n${block.source.data}\n</file>` })
+    }
+  }
+  return blocks
 }
 
 export type EmitEvent = (event: unknown) => void

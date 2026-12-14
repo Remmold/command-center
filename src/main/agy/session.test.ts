@@ -500,4 +500,101 @@ process.stdin.resume()
     expect(unsupported.ok).toBe(false)
     if (!unsupported.ok) expect(unsupported.error).toMatch(/not supported/i)
   })
+
+  it('resumes a Google session via session/resume with systemPrompt.append without replaying old turns, and sends pasted images as ACP image blocks', async () => {
+    const logFile = join(dir, 'agy-resume-img.log')
+    process.env.FAKE_AGY_LOG = logFile
+    writeScript({
+      turns: [
+        {
+          match: 'describe this',
+          events: [{ type: 'text', text: 'I see the image.' }]
+        }
+      ]
+    })
+
+    const events: AnyEvent[] = []
+    const unsub = claudeManager.onEvent((paneId, ev) => {
+      if (paneId === 'g-resume') events.push(ev as AnyEvent)
+    })
+    try {
+      expect(
+        claudeManager.start({
+          paneId: 'g-resume',
+          cwd: dir,
+          provider: 'google',
+          resumeSessionId: 'resumed-acp-id-123',
+          systemPromptAppend: 'USER_RULE\nWORKSPACE_RULE'
+        })
+      ).toEqual({ ok: true })
+
+      await expect
+        .poll(() => events.some((e) => e.type === 'system' && e.subtype === 'init'), { timeout: 5000 })
+        .toBe(true)
+
+      // No old messages replayed before the user sends a prompt.
+      expect(events.filter((e) => e.type === 'assistant')).toEqual([])
+      const initEv = events.find((e) => e.type === 'system' && e.subtype === 'init')
+      expect(initEv?.session_id).toBe('resumed-acp-id-123')
+
+      claudeManager.send(
+        'g-resume',
+        [
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
+          { type: 'text', text: 'describe this' }
+        ],
+        'u-img'
+      )
+
+      await expect.poll(() => events.some((e) => e.type === 'result'), { timeout: 5000 }).toBe(true)
+
+      const logged = readFileSync(logFile, 'utf-8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+
+      const resumeReq = logged.find((e) => e.kind === 'received' && e.line?.method === 'session/resume')
+      expect(resumeReq?.line.params.sessionId).toBe('resumed-acp-id-123')
+      expect(resumeReq?.line.params._meta).toEqual({
+        antigravity: { systemPrompt: { append: 'USER_RULE\nWORKSPACE_RULE' } }
+      })
+      expect(logged.some((e) => e.kind === 'received' && e.line?.method === 'session/new')).toBe(false)
+
+      const promptReq = logged.find((e) => e.kind === 'received' && e.line?.method === 'session/prompt')
+      expect(promptReq?.line.params.prompt).toEqual([
+        { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+        { type: 'text', text: 'describe this' }
+      ])
+    } finally {
+      unsub()
+    }
+  })
+
+  it('reports a failed resume with resume_failed so the UI can offer a fresh session', async () => {
+    writeScript({ failResumeIds: ['missing-session-id'] })
+    const events: AnyEvent[] = []
+    const unsub = claudeManager.onEvent((paneId, ev) => {
+      if (paneId === 'g-bad-resume') events.push(ev as AnyEvent)
+    })
+    try {
+      expect(
+        claudeManager.start({
+          paneId: 'g-bad-resume',
+          cwd: dir,
+          provider: 'google',
+          resumeSessionId: 'missing-session-id'
+        })
+      ).toEqual({ ok: true })
+
+      await expect
+        .poll(() => events.some((e) => e.type === 'result' && e.is_error === true), { timeout: 5000 })
+        .toBe(true)
+      const err = events.find((e) => e.type === 'result' && e.is_error === true)
+      expect(err?.subtype).toBe('resume_failed')
+      expect(String(err?.result)).toMatch(/resume/i)
+      expect(String(err?.result)).toMatch(/fresh/i)
+    } finally {
+      unsub()
+    }
+  })
 })
