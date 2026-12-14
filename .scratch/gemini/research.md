@@ -14,4 +14,4 @@
 3. Usage view shows every group agy reports.
 4. First version: core chat (streaming, tool rows, approval cards, stop, model and mode picker, resume after restart). No context view, subagent view or slash menu.
 5. All agy models, including Claude Opus/Sonnet 5.5 served by Google.
-6. Spec and tickets are written by Claude; Andreas builds the tickets with agy in a terminal.
+6. Spec and tickets are written by Claude; Andreas builds the tickets with agy (Gemini 4 Neon) in a terminal.
