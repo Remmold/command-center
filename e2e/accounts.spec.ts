@@ -3,7 +3,9 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator } from '@playwright/test'
 import { BASIC_REPLY } from './common'
-import { delayClaudeStart, evaluateMain, expect, newChatIn, send, sessionList, startSession, test } from './harness'
+import { delayClaudeStart, evaluateMain, expect, newChatIn, send, sessionList, startSession, test, titleBar } from './harness'
+
+declare const window: { innerWidth: number; innerHeight: number }
 
 function folderUri(path: string): string {
   const [drive, ...rest] = path.split(/[\\/]/)
@@ -48,6 +50,13 @@ test('VS Code’s accounts are adopted in one click and new chats and workspaces
     expect([readFileSync(settingsFile, 'utf-8'), readFileSync(storageFile, 'utf-8')]).toEqual(vscodeBefore)
 
     await startSession(launched)
+    const fullSize = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+    for (const width of [900, 640]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect(titleBar(page).getByRole('button', { name: 'Settings', exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('button', { name: 'more actions', exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    await page.setViewportSize(fullSize)
     expect(launched.log.entries().filter((e) => e.kind === 'argv' && e.cwd === workspace).map((e) => e.configDir)).toEqual([work])
 
     const pane = page.locator('[data-chat-pane]:visible')

@@ -14,11 +14,13 @@ interface Props {
   dimmed?: boolean
   /** The ring colour of a current item; the focus colour without one. */
   accent?: AccountColor | null
+  /** Gives up width to its neighbours when the bar is too narrow; its content must truncate. */
+  shrinks?: boolean
 }
 
 /** A full-height button in the window's title bar. */
 export const TitleBarButton = forwardRef<HTMLButtonElement, Props>(function TitleBarButton(
-  { children, onClick, label, tooltip, pressed = false, current = false, dimmed = false, accent = null },
+  { children, onClick, label, tooltip, pressed = false, current = false, dimmed = false, accent = null, shrinks = false },
   ref
 ) {
   const ring = `ring-2 ring-inset ${accent ? ACCENT_RING[accent] : 'ring-focus'}`
@@ -37,7 +39,8 @@ export const TitleBarButton = forwardRef<HTMLButtonElement, Props>(function Titl
       aria-current={current || undefined}
       title={tooltip ?? label}
       className={
-        'flex h-full shrink-0 items-center gap-2 px-3 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-focus ' +
+        `flex h-full items-center gap-2 px-3 ${shrinks ? 'min-w-0' : 'shrink-0'} ` +
+        'focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-focus ' +
         look
       }
     >

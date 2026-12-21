@@ -31,7 +31,13 @@ function useFocusedChatAccount(): string | null {
   return profileId
 }
 
-/** Every account profile with its plan-limit bars; the focused chat's account is ringed and the others dimmed. */
+/** The focused chat's entry shrinks last. The others go down to dot and bars, or in a narrow window to just the dot. */
+const entryWidth = (entry: UsageEntry): string => (entry.highlighted ? 'min-w-24' : 'min-w-24 shrink-[50] max-[960px]:min-w-8')
+
+/**
+ * Every account profile with its plan-limit bars; the focused chat's account is ringed and the others dimmed.
+ * The only part of the title bar that gives way in a narrow window, so Settings always stays in reach.
+ */
 export function UsageStrip() {
   const loadProfiles = useProfilesStore((s) => s.load)
   const now = useMinuteClock()
@@ -51,9 +57,9 @@ export function UsageStrip() {
   if (entries.length === 0) return null
   const target = (entries.find((e) => e.highlighted) ?? entries[0]).profileId
   return (
-    <ul aria-label="usage per account profile" className="flex h-full shrink-0 items-stretch border-l border-subtle">
+    <ul aria-label="usage per account profile" className="flex h-full min-w-0 items-stretch overflow-hidden border-l border-subtle">
       {entries.map((entry) => (
-        <li key={entry.profileId} className="flex">
+        <li key={entry.profileId} className={`flex ${entryWidth(entry)}`}>
           <UsageStripEntry entry={entry} now={now} opensOnRequest={entry.profileId === target} dimmed={!entry.highlighted && entries.some((e) => e.highlighted)} />
         </li>
       ))}
@@ -103,10 +109,13 @@ function UsageStripEntry({ entry, now, opensOnRequest, dimmed }: { entry: UsageE
         current={entry.highlighted}
         dimmed={dimmed}
         accent={color}
+        shrinks
       >
         <AccentDot color={color} />
         <TwoLineLabel primary={entry.label} secondary={stripNote(entry)} />
-        <UsageMeters entry={entry} />
+        <span className={entry.highlighted ? 'shrink-0' : 'shrink-0 max-[960px]:hidden'}>
+          <UsageMeters entry={entry} />
+        </span>
       </TitleBarButton>
       <Popover open={menu.open} onClose={menu.close} anchor={menu.anchor} align="end" width={320} label="Account & Usage">
         <AccountUsagePanel entry={entry} now={now} />
