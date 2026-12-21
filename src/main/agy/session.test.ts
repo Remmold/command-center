@@ -109,6 +109,31 @@ describe('Google session through ClaudeManager', () => {
     }
   })
 
+  it('reports a prompt sent mid-turn as started only after the running turn ends, so it leaves the queue above its own reply', async () => {
+    writeScript({
+      turns: [
+        { match: 'first', events: [{ type: 'wait', ms: 200 }, { type: 'text', text: 'First reply' }] },
+        { match: 'second', events: [{ type: 'text', text: 'Second reply' }] }
+      ]
+    })
+    const seen: string[] = []
+    const unsub = claudeManager.onEvent((paneId, raw) => {
+      const event = raw as AnyEvent
+      if (paneId !== 'g-queue') return
+      if (event.type === 'command_lifecycle') seen.push(`${event.command_uuid} ${event.state}`)
+      if (event.type === 'result') seen.push(event.result)
+    })
+    try {
+      claudeManager.start({ paneId: 'g-queue', cwd: dir, provider: 'google' })
+      claudeManager.send('g-queue', [{ type: 'text', text: 'first' }], 'u1')
+      claudeManager.send('g-queue', [{ type: 'text', text: 'second' }], 'u2')
+      await expect.poll(() => seen.at(-1), { timeout: 5000 }).toBe('u2 completed')
+      expect(seen).toEqual(['u1 started', 'First reply', 'u1 completed', 'u2 started', 'Second reply', 'u2 completed'])
+    } finally {
+      unsub()
+    }
+  })
+
   it('cancels a slow turn on interrupt and lets the next prompt succeed', async () => {
     writeScript({
       turns: [

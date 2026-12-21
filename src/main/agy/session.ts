@@ -284,13 +284,27 @@ export class GoogleSession {
     }
   }
 
-  send(content: UserContentBlock[], _uuid: string): void {
+  /** agy never says which prompt it is on; the chat moves a queued prompt out of the queue only on this frame. */
+  private emitLifecycle(promptUuid: string, state: 'started' | 'completed' | 'discarded'): void {
+    this.onEvent(this.paneId, {
+      type: 'command_lifecycle',
+      command_uuid: promptUuid,
+      state,
+      uuid: randomUUID(),
+      ...(this.sessionId ? { session_id: this.sessionId } : {})
+    })
+  }
+
+  send(content: UserContentBlock[], uuid: string): void {
     if (!this.client.isAlive() || !Array.isArray(content) || content.length === 0) return
     this.promptQueue = this.promptQueue.then(async () => {
       const ready = await this.handshake
       if (!ready || !this.client.isAlive() || !this.sessionId) return
       const prompt = toAcpPromptBlocks(content)
-      if (prompt.length === 0) return
+      if (prompt.length === 0) {
+        this.emitLifecycle(uuid, 'discarded')
+        return
+      }
 
       const startedAt = Date.now()
       const translator = new AcpTurnTranslator(this.sessionId, this.currentModel, (ev) =>
@@ -300,6 +314,7 @@ export class GoogleSession {
       this.seenToolCalls.clear()
       this.settledToolCalls.clear()
       this.turnActive = true
+      this.emitLifecycle(uuid, 'started')
       try {
         const res = await this.client.request('session/prompt', {
           sessionId: this.sessionId,
@@ -314,6 +329,7 @@ export class GoogleSession {
       } finally {
         if (this.translator === translator) this.translator = null
         this.turnActive = false
+        if (this.client.isAlive()) this.emitLifecycle(uuid, 'completed')
       }
     })
   }
